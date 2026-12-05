@@ -1,5 +1,34 @@
 # CI
 
+## Dependabot
+
+Config lives in `.github/dependabot.yaml` and runs weekly on Mondays:
+
+| Ecosystem | Grouping | Cooldown |
+|-----------|----------|----------|
+| `github-actions` | one PR for all action bumps | 7 days |
+| `docker` | minor/patch grouped, majors ungrouped | 7 days |
+| `npm` (`/docs-site`) | `astro` group, then minor/patch catch-all | 2d patch / 7d minor / 14d major |
+
+Alpine patch updates are auto-merged by `.github/workflows/dependabot-auto-merge.yml`
+once the required `build` check passes. It matches on Dependabot PR metadata
+rather than the PR title, because grouped PRs are titled
+"bump the docker-minor-patch group ..." and not "bump alpine ...".
+
+### `pull_request_target` policy
+
+GitHub blocks `pull_request_target` on public repositories by default, so the
+auto-merge workflow only runs when a repository Actions policy allows the event
+for that workflow path. The policy is scoped to
+`.github/workflows/dependabot-auto-merge.yml` and allows only that event:
+
+```bash
+gh api -X POST repos/sdelrio/rpi-hostap/actions/policies --input tmp/actions-policy-prt.json
+```
+
+The workflow never checks out or executes PR code; it reads PR metadata through
+`dependabot/fetch-metadata` and runs `gh pr merge --auto --squash`.
+
 ## Release Please Workflow
 
 The workflow lives in `.github/workflows/release-please.yml`.
