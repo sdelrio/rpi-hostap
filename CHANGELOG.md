@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.1](https://github.com/sdelrio/rpi-hostap/compare/v1.0.0...v1.0.1) (2026-12-05)
+
+
+### 🩹 Fixes
+
+* **ci:** build docs content in CI and allow relative links ([#469](https://github.com/sdelrio/rpi-hostap/issues/469)) ([966a6f2](https://github.com/sdelrio/rpi-hostap/commit/966a6f2c00f7b3a5515f2ee0b3b7b9c69b0cc90c))
+* **ci:** detect stale apk pins and bump openssl ([#468](https://github.com/sdelrio/rpi-hostap/issues/468)) ([b1ec236](https://github.com/sdelrio/rpi-hostap/commit/b1ec2366d0205adc76e961d3a4643720eb68d7f9))
+* **ci:** drop unsupported cooldown keys for actions and docker ([94a0690](https://github.com/sdelrio/rpi-hostap/commit/94a0690410f1b1c46e8c3a5a302037631f5610d8))
+
 ## [1.1.0](https://github.com/sdelrio/rpi-hostap/compare/v1.0.0...v1.1.0) (2026-09-07)
 
 
