@@ -13,11 +13,10 @@ updates:
       github-actions:
         patterns:
           - "*"
+    # The semver-*-days keys are only accepted for semver ecosystems (npm), so
+    # actions get a flat cooldown window.
     cooldown:
       default-days: 7
-      semver-major-days: 14 # Wait 2 weeks for major versions
-      semver-minor-days: 7  # Wait 1 week for features
-      semver-patch-days: 2  # Wait 2 days for patches
 
   - package-ecosystem: "docker"
     directory: "/"
@@ -35,11 +34,9 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # Docker tags are not semver, so only the flat cooldown window is allowed.
     cooldown:
       default-days: 7
-      semver-major-days: 14 # Wait 2 weeks for major versions
-      semver-minor-days: 7  # Wait 1 week for features
-      semver-patch-days: 2  # Wait 2 days for patches
 
   - package-ecosystem: "npm"
     directory: "/docs-site"
