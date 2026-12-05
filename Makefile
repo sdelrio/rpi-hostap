@@ -93,8 +93,13 @@ build-multiarch-push-latest:
 		--push \
 		.
 
+# `npm run build` does not run the `prebuild` hook here: docs-site/.npmrc sets
+# `ignore-scripts=true`, so lifecycle hooks are suppressed. Call the content
+# copy explicitly, otherwise only the two site-local pages are built and links
+# to pages generated from docs/*.md look broken (and the deploy, which does run
+# the copy, validates a different site than CI).
 docs-build:
-	cd docs-site && npm ci && npm run build
+	cd docs-site && npm ci && npm run prebuild && npm run build
 
 docs-dev:
 	cd docs-site && npm run dev
