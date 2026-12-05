@@ -4,6 +4,10 @@ name: Dependabot Auto-merge
 # `pull_request` receive a read-only GITHUB_TOKEN, which cannot enable
 # auto-merge. Nothing here checks out or runs code from the PR, so the trusted
 # copy of this file on the base branch is all that executes.
+#
+# GitHub blocks pull_request_target on public repositories by default, so this
+# workflow file must be covered by a repository Actions policy that allows the
+# event (see CI.md).
 on:
   pull_request_target:
     types: [opened, synchronize, reopened]
