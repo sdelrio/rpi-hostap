@@ -15,6 +15,16 @@ once the required `build` check passes. It matches on Dependabot PR metadata
 rather than the PR title, because grouped PRs are titled
 "bump the docker-minor-patch group ..." and not "bump alpine ...".
 
+### `apk add` pins
+
+Dependabot's `docker` ecosystem only updates the `FROM` image reference; it
+never edits `apk add name=version` lines in `Dockerfile`. Those pins are
+enforced by `make apk-pins-check` (`scripts/check-apk-pins.sh`), which reads the
+Alpine branch from `FROM` and compares every pin with the published `main` and
+`community` `APKINDEX`. It runs in the `build` job of `pr.yml` and weekly via
+`.github/workflows/apk-pins.yml`. When it fails, bump the listed pins to the
+reported available versions.
+
 ### `pull_request_target` policy
 
 GitHub blocks `pull_request_target` on public repositories by default, so the
