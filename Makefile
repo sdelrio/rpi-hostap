@@ -35,7 +35,7 @@ else
   BUILDER = $(error Neither docker buildx nor podman found)
 endif
 
-.PHONY: all build test system-test taglatest prepare layer-check docs-build docs-dev docs-clean docs-check
+.PHONY: all build test system-test taglatest prepare layer-check apk-pins-check docs-build docs-dev docs-clean docs-check
 
 all: build test
 
@@ -49,6 +49,11 @@ layer-check:
 	else \
 		echo "OK: no forbidden commands in lib/core/" ; \
 	fi
+
+# Dependabot cannot bump `apk add name=version` pins, so fail when they drift
+# from the Alpine branch selected by the Dockerfile FROM line.
+apk-pins-check:
+	scripts/check-apk-pins.sh
 
 prepare:
 ifeq ($(OS),Darwin)

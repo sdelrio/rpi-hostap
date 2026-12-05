@@ -4,7 +4,63 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10 # default 5 stalls updates once groups fill the queue
+    # A single PR for all action bumps keeps the queue short and avoids the
+    # merge conflicts that many concurrent single-action PRs cause, since most
+    # of them touch the same workflow files.
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    # The semver-*-days keys are only accepted for semver ecosystems (npm), so
+    # actions get a flat cooldown window.
+    cooldown:
+      default-days: 7
+
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10 # default 5 stalls updates once groups fill the queue
+    # Minor/patch bumps of the alpine base image are grouped into one PR.
+    # Major bumps (a new alpine release) stay ungrouped so the breaking base
+    # image change always gets its own PR and its own review.
+    groups:
+      docker-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    # Docker tags are not semver, so only the flat cooldown window is allowed.
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: "npm"
+    directory: "/docs-site"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10 # default 5 stalls updates once groups fill the queue
+    # order matters: first matching group wins, catch-all goes last.
+    # named groups carry majors too, the catch-all stays on minor+patch so a
+    # breaking bump always gets its own PR (and its own docs-site preview).
+    groups:
+      astro:
+        patterns:
+          - "astro"
+          - "@astrojs/*"
+          - "starlight-links-validator"
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    cooldown:
+      default-days: 7
+      semver-major-days: 14 # Wait 2 weeks for major versions
+      semver-minor-days: 7  # Wait 1 week for features
+      semver-patch-days: 2  # Wait 2 days for patches
