@@ -51,7 +51,13 @@ export default defineConfig({
         },
       ],
       plugins: [
-        starlightLinksValidator(),
+        // docs/*.md is dual-purpose: it is browsed on GitHub (where relative
+        // links are correct) and copied into this site by scripts/copy-content.sh.
+        // Validating those relative links as errors does not work for both
+        // targets, so only site-absolute /base/... links are validated here.
+        starlightLinksValidator({
+          errorOnRelativeLinks: false,
+        }),
       ],
       sidebar: [
         {
