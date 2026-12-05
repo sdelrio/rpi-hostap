@@ -39,6 +39,18 @@ gh api -X POST repos/sdelrio/rpi-hostap/actions/policies --input tmp/actions-pol
 The workflow never checks out or executes PR code; it reads PR metadata through
 `dependabot/fetch-metadata` and runs `gh pr merge --auto --squash`.
 
+## Docs Validation
+
+`make docs-check` must validate the same site that gets deployed. Two traps:
+
+- `docs-site/.npmrc` sets `ignore-scripts=true`, so npm does not run the implicit
+  `prebuild` hook. `docs-build` therefore calls `npm run prebuild` explicitly to
+  copy `docs/*.md` into the site. Without it CI builds only the two site-local
+  pages and links to generated pages look broken.
+- `docs/*.md` is also browsed on GitHub, where relative links are correct, so
+  `starlightLinksValidator` runs with `errorOnRelativeLinks: false`. Only
+  site-absolute `/rpi-hostap/...` links are validated.
+
 ## Release Please Workflow
 
 The workflow lives in `.github/workflows/release-please.yml`.
