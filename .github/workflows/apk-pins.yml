@@ -1,0 +1,21 @@
+name: APK Pin Drift
+
+on:
+  schedule:
+    # Weekly, Monday 06:00 UTC. Drift can land between PRs, so this does not
+    # depend on a pull request.
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk-pins:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check apk pins are current
+        run: make apk-pins-check

@@ -1,0 +1,45 @@
+name: Dependabot Auto-merge
+
+# pull_request_target is deliberate: workflows triggered by Dependabot on
+# `pull_request` receive a read-only GITHUB_TOKEN, which cannot enable
+# auto-merge. Nothing here checks out or runs code from the PR, so the trusted
+# copy of this file on the base branch is all that executes.
+#
+# GitHub blocks pull_request_target on public repositories by default, so this
+# workflow file must be covered by a repository Actions policy that allows the
+# event (see CI.md).
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    branches: [master]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    name: Auto-merge alpine patch updates
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'sdelrio/rpi-hostap'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      # Metadata is used instead of the PR title because grouped updates are
+      # titled "bump the docker-minor-patch group ...", not "bump alpine ...".
+      - name: Enable auto-merge
+        if: >-
+          steps.metadata.outputs.package-ecosystem == 'docker' &&
+          contains(steps.metadata.outputs.dependency-names, 'alpine') &&
+          steps.metadata.outputs.update-type == 'version-update:semver-patch'
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

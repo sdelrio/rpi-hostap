@@ -76,7 +76,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Bats
-        uses: bats-core/bats-action@77d6fb60505b4d0d1d73e48bd035b55074bbfb43 # v4.0.0
+        uses: bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e # v4.1.0
         with:
           support-install: false
           assert-install: false
@@ -114,8 +114,8 @@ jobs:
         run: |
           shellcheck -x wlanstart.sh healthcheck.sh clients.sh
 
-      - name: Shellcheck get-version.sh
-        run: shellcheck scripts/get-version.sh
+      - name: Shellcheck scripts
+        run: shellcheck scripts/get-version.sh scripts/check-apk-pins.sh
 
   build:
     runs-on: ubuntu-latest
@@ -124,6 +124,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check apk pins are current
+        run: make apk-pins-check
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
