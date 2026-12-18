@@ -13,7 +13,8 @@ Config lives in `.github/dependabot.yaml` and runs weekly on Mondays:
 Alpine patch updates are auto-merged by `.github/workflows/dependabot-auto-merge.yml`
 once the required `build` check passes. It matches on Dependabot PR metadata
 rather than the PR title, because grouped PRs are titled
-"bump the docker-minor-patch group ..." and not "bump alpine ...".
+"bump the docker-minor-patch group ..." and not "bump alpine ...". It also
+refreshes stale `apk add` pins in the same PR before enabling auto-merge.
 
 ### `apk add` pins
 
@@ -21,9 +22,22 @@ Dependabot's `docker` ecosystem only updates the `FROM` image reference; it
 never edits `apk add name=version` lines in `Dockerfile`. Those pins are
 enforced by `make apk-pins-check` (`scripts/check-apk-pins.sh`), which reads the
 Alpine branch from `FROM` and compares every pin with the published `main` and
-`community` `APKINDEX`. It runs in the `build` job of `pr.yml` and weekly via
-`.github/workflows/apk-pins.yml`. When it fails, bump the listed pins to the
-reported available versions.
+`community` `APKINDEX`. It runs in the `build` job of `pr.yml`. When it fails,
+`make apk-pins-update` (`scripts/check-apk-pins.sh --fix`) rewrites the stale
+pins in place.
+
+Pin drift repairs itself without manual edits:
+
+- On Docker/Alpine Dependabot PRs, `dependabot-auto-merge.yml` reads the PR's
+  `Dockerfile` as data, runs `scripts/check-apk-pins.sh --fix` from the trusted
+  base branch, commits the updated pins back to the Dependabot branch, and
+  dispatches `pr.yml`. The dispatch is required because a push made with
+  `GITHUB_TOKEN` does not trigger normal PR workflows.
+- The weekly `apk-pins.yml` workflow runs `make apk-pins-update`; when drift is
+  found, `peter-evans/create-pull-request` (pinned to a full commit SHA) opens or
+  updates an automated PR on `chore/apk-pins-drift`, then the workflow
+  dispatches `pr.yml` and enables auto-merge.
+- Locally, run `make apk-pins-update` to refresh the pins by hand.
 
 ### `pull_request_target` policy
 
@@ -36,8 +50,11 @@ for that workflow path. The policy is scoped to
 gh api -X POST repos/sdelrio/rpi-hostap/actions/policies --input tmp/actions-policy-prt.json
 ```
 
-The workflow never checks out or executes PR code; it reads PR metadata through
-`dependabot/fetch-metadata` and runs `gh pr merge --auto --squash`.
+The workflow never executes PR code. It checks out the trusted base branch to
+run `scripts/check-apk-pins.sh --fix`, reads the PR's `Dockerfile` as data
+through the GitHub API, commits updated pins back to the Dependabot branch, and
+runs `gh pr merge --auto --squash`. Dispatching `pr.yml` uses
+`workflow_dispatch`, which `GITHUB_TOKEN` is allowed to trigger.
 
 ## Docs Validation
 

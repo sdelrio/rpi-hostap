@@ -4,9 +4,17 @@ on:
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened]
+  # Used by dependabot-auto-merge.yml and apk-pins.yml after they push a
+  # commit with GITHUB_TOKEN, which does not trigger normal PR workflows.
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Pull request number being validated'
+        required: true
+        type: string
 
 concurrency:
-  group: pr-${{ github.event.pull_request.number }}
+  group: pr-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
@@ -15,14 +23,18 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
-      scripts: ${{ steps.filter.outputs.scripts }}
-      dockerfile: ${{ steps.filter.outputs.dockerfile }}
-      tests: ${{ steps.filter.outputs.tests }}
-      workflow: ${{ steps.filter.outputs.workflow }}
-      docs: ${{ steps.filter.outputs.docs }}
+      scripts: ${{ github.event_name == 'workflow_dispatch' && 'false' || steps.filter.outputs.scripts }}
+      dockerfile: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.dockerfile }}
+      tests: ${{ github.event_name == 'workflow_dispatch' && 'false' || steps.filter.outputs.tests }}
+      workflow: ${{ github.event_name == 'workflow_dispatch' && 'false' || steps.filter.outputs.workflow }}
+      docs: ${{ github.event_name == 'workflow_dispatch' && 'false' || steps.filter.outputs.docs }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      - name: Checkout
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Detect changes
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
           filters: |
@@ -42,6 +54,7 @@ jobs:
               - 'docs-site/**'
 
   pr-title:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -141,12 +154,12 @@ jobs:
           platforms: linux/amd64
           push: false
           load: true
-          tags: ${{ github.repository }}:pr-${{ github.event.pull_request.number }}
+          tags: ${{ github.repository }}:pr-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
 
       - name: Scan for vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ github.repository }}:pr-${{ github.event.pull_request.number }}
+          image-ref: ${{ github.repository }}:pr-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
           format: table
           exit-code: 1
           severity: CRITICAL,HIGH

@@ -1,4 +1,4 @@
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 
 LABEL maintainer="Sergio R. <sdelrio@users.noreply.github.com>"
 
@@ -11,12 +11,12 @@ LABEL maintainer="Sergio R. <sdelrio@users.noreply.github.com>"
 # branch index.
 RUN apk upgrade --no-cache && \
     apk add --no-cache \
-    bash=5.3.9-r1 \
+    bash=5.3.9-r2 \
     libssl3=3.5.10-r0 \
     libcrypto3=3.5.10-r0 \
-    hostapd=2.11-r4 \
+    hostapd=2.12.1-r0 \
     iptables=1.8.13-r0 \
-    dnsmasq=2.92_p2-r0 \
+    dnsmasq=2.93-r0 \
     multirun=1.1.3-r0
 
 # Placed after the apk layer so per-release version bumps do not

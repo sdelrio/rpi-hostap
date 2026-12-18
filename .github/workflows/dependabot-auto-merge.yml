@@ -1,9 +1,10 @@
 name: Dependabot Auto-merge
 
 # pull_request_target is deliberate: workflows triggered by Dependabot on
-# `pull_request` receive a read-only GITHUB_TOKEN, which cannot enable
-# auto-merge. Nothing here checks out or runs code from the PR, so the trusted
-# copy of this file on the base branch is all that executes.
+# `pull_request` receive a read-only GITHUB_TOKEN, which cannot push commits
+# or enable auto-merge. Only the trusted base branch is checked out; the PR's
+# Dockerfile is read as data by scripts/check-apk-pins.sh and no PR code is
+# executed.
 #
 # GitHub blocks pull_request_target on public repositories by default, so this
 # workflow file must be covered by a repository Actions policy that allows the
@@ -16,6 +17,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 concurrency:
   group: dependabot-auto-merge-${{ github.event.pull_request.number }}
@@ -24,13 +26,65 @@ concurrency:
 jobs:
   auto-merge:
     name: Auto-merge alpine patch updates
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'sdelrio/rpi-hostap'
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.repository == 'sdelrio/rpi-hostap' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fetch Dependabot metadata
         id: metadata
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Checkout trusted base branch
+        if: >-
+          steps.metadata.outputs.package-ecosystem == 'docker' &&
+          contains(steps.metadata.outputs.dependency-names, 'alpine')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      # Dependabot updates only the FROM line, so refresh the apk add pins in
+      # the same PR. A push made with GITHUB_TOKEN does not trigger normal PR
+      # workflows, so explicitly dispatch PR Validation for the new head.
+      - name: Sync stale apk pins into PR
+        if: >-
+          steps.metadata.outputs.package-ecosystem == 'docker' &&
+          contains(steps.metadata.outputs.dependency-names, 'alpine')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+
+          original="$dir/Dockerfile.original"
+          updated="$dir/Dockerfile"
+          gh api -H "Accept: application/vnd.github.raw+json" \
+            "repos/${GITHUB_REPOSITORY}/contents/Dockerfile?ref=${PR_HEAD_SHA}" > "$original"
+          cp "$original" "$updated"
+          bash scripts/check-apk-pins.sh --fix "$updated"
+
+          if cmp -s "$original" "$updated"; then
+            echo "apk pins already match the branch indexes"
+            exit 0
+          fi
+
+          blob_sha=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/contents/Dockerfile?ref=${PR_HEAD_SHA}" --jq .sha)
+          content=$(base64 "$updated" | tr -d '\n')
+          gh api -X PUT "repos/${GITHUB_REPOSITORY}/contents/Dockerfile" \
+            -f message="chore(deps): refresh apk pins for alpine" \
+            -f content="$content" \
+            -f sha="$blob_sha" \
+            -f branch="$PR_HEAD_REF" > /dev/null
+
+          gh workflow run pr.yml --ref "$PR_HEAD_REF" -f pr_number="$PR_NUMBER"
 
       # Metadata is used instead of the PR title because grouped updates are
       # titled "bump the docker-minor-patch group ...", not "bump alpine ...".
