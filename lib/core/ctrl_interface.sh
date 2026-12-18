@@ -4,7 +4,7 @@
 # non-empty value (the deep healthcheck needs it for hostapd control client).
 ctrl_interface_compute_conf() {
     if [ -n "${CTRL_INTERFACE:-}" ] || [ -n "${HEALTHCHECK_DEEP:-}" ] ; then
-        echo "ctrl_interface=/var/run/hostapd"
+        echo "ctrl_interface=${CTRL_IFACE_DIR:-/var/run/hostapd}"
         echo "ctrl_interface_group=0"
     fi
 }

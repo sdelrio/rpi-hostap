@@ -100,6 +100,15 @@ dhcp_compute_range() {
         if ! dhcp_check_ap_addr_in_subnet "255.255.255.0" ; then
             return 1
         fi
+        if [ -n "${AP_ADDR:-}" ] && validation_check_ipv4 "${AP_ADDR}" ; then
+            local ap_int
+            ap_int=$(dhcp_ip_to_int "${AP_ADDR}")
+            if [ "${ap_int}" -ge "$(dhcp_ip_to_int "${prefix}.100")" ] \
+               && [ "${ap_int}" -le "$(dhcp_ip_to_int "${prefix}.200")" ] ; then
+                echo "[Error] Invalid DHCP_RANGE: default range '${prefix}.100','${prefix}.200' contains AP_ADDR '${AP_ADDR}' (the AP address must stay out of the DHCP pool)." >&2
+                return 1
+            fi
+        fi
         echo "[Warning] DHCP_RANGE not set, using default: $DHCP_RANGE" >&2
     else
         local COMMA_COUNT

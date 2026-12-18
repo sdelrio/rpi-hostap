@@ -62,7 +62,7 @@ Configure the basic wireless radio parameters.
 <div class="config-section">
   <label for="country-code">Country</label>
   <select id="country-code" x-model="countryCode">
-    <option value="">-- Select a country --</option>
+    <option value="EU" selected>Europe (ETSI, default)</option>
     <option value="US">United States</option>
     <option value="CA">Canada</option>
     <option value="MX">Mexico</option>
@@ -102,19 +102,26 @@ Configure WPA authentication and passphrase.
 <div class="validation-error" role="alert" x-show="validationErrors.passphrase" x-text="validationErrors.passphrase"></div>
 
 <div class="config-section">
+  <label for="wpa-passphrase-file">WPA Passphrase File</label>
+  <input id="wpa-passphrase-file" type="text" x-model="wpaPassphraseFile" placeholder="/run/secrets/wpa_passphrase" />
+  <div class="help-text">Optional path to a file whose first line holds the passphrase. Overrides WPA_PASSPHRASE when set.</div>
+</div>
+
+<div class="config-section">
   <label for="pmf-auto">
     Auto-derive PMF from WPA version
     <input id="pmf-auto" type="checkbox" x-model="pmfAuto" />
   </label>
   <div x-show="!pmfAuto">
     <label for="pmf">Protected Management Frames (PMF)</label>
-    <select id="pmf" x-model="pmf">
+    <select id="pmf" x-model="pmf" x-bind:class="{ 'invalid': validationErrors.pmf }">
       <option value="0">Disabled (0)</option>
       <option value="1">Optional (1)</option>
       <option value="2">Required (2)</option>
     </select>
   </div>
 </div>
+<div class="validation-error" role="alert" x-show="validationErrors.pmf" x-text="validationErrors.pmf"></div>
 
 ### Radio Capabilities
 
@@ -174,9 +181,10 @@ Configure the LAN subnet, access point address, DHCP pool, and DNS servers.
 
 <div class="config-section">
   <label for="ap-addr">AP Address</label>
-  <input id="ap-addr" type="text" x-model="apAddr" placeholder="192.168.254.1" />
+  <input id="ap-addr" type="text" x-model="apAddr" placeholder="192.168.254.1" x-bind:class="{ 'invalid': validationErrors.apAddr }" />
   <div class="help-text">IP address assigned to the access point interface. Must be inside the subnet.</div>
 </div>
+<div class="validation-error" role="alert" x-show="validationErrors.apAddr" x-text="validationErrors.apAddr"></div>
 
 <div class="config-section">
   <label for="dhcp-range-auto">
@@ -185,20 +193,25 @@ Configure the LAN subnet, access point address, DHCP pool, and DNS servers.
   </label>
   <div x-show="!dhcpRangeAuto">
     <label for="dhcp-range-start">DHCP Range Start</label>
-    <input id="dhcp-range-start" type="text" x-model="dhcpRangeStart" placeholder="192.168.254.100" />
+    <input id="dhcp-range-start" type="text" x-model="dhcpRangeStart" placeholder="192.168.254.100" x-bind:class="{ 'invalid': validationErrors.dhcpRange }" />
     <label for="dhcp-range-end">DHCP Range End</label>
-    <input id="dhcp-range-end" type="text" x-model="dhcpRangeEnd" placeholder="192.168.254.200" />
+    <input id="dhcp-range-end" type="text" x-model="dhcpRangeEnd" placeholder="192.168.254.200" x-bind:class="{ 'invalid': validationErrors.dhcpRange }" />
+    <label for="dhcp-range-mask">Subnet Mask</label>
+    <input id="dhcp-range-mask" type="text" x-model="dhcpRangeMask" placeholder="255.255.255.0" x-bind:class="{ 'invalid': validationErrors.dhcpRangeMask }" />
   </div>
   <div class="help-text" x-show="dhcpRangeAuto">
-    Range will be computed as <span x-text="subnetPrefix + '.100'"></span> to <span x-text="subnetPrefix + '.200'"></span>.
+    Range will be computed as <span x-text="subnetPrefix + '.100'"></span> to <span x-text="subnetPrefix + '.200'"></span> using a /24 mask.
   </div>
 </div>
+<div class="validation-error" role="alert" x-show="validationErrors.dhcpRangeMask" x-text="validationErrors.dhcpRangeMask"></div>
+<div class="validation-error" role="alert" x-show="validationErrors.dhcpRange" x-text="validationErrors.dhcpRange"></div>
 
 <div class="config-section">
   <label for="dhcp-lease">DHCP Lease Time</label>
-  <input id="dhcp-lease" type="text" x-model="dhcpLease" placeholder="12h" />
+  <input id="dhcp-lease" type="text" x-model="dhcpLease" placeholder="12h" x-bind:class="{ 'invalid': validationErrors.dhcpLease }" />
   <div class="help-text">Lease duration for DHCP clients (e.g. 12h, 24h, 30m).</div>
 </div>
+<div class="validation-error" role="alert" x-show="validationErrors.dhcpLease" x-text="validationErrors.dhcpLease"></div>
 
 <div class="config-section">
   <label for="pri-dns">Primary DNS</label>
@@ -211,11 +224,18 @@ Configure the LAN subnet, access point address, DHCP pool, and DNS servers.
 </div>
 
 <div class="config-section">
+  <label for="outgoings">Outgoing Interfaces</label>
+  <input id="outgoings" type="text" x-model="outgoings" placeholder="eth0" x-bind:class="{ 'invalid': validationErrors.outgoings }" />
+  <div class="help-text">Comma-separated outgoing interfaces for NAT (e.g. eth0 or eth0,wwan0). Leave empty to apply NAT to all interfaces.</div>
+</div>
+<div class="validation-error" role="alert" x-show="validationErrors.outgoings" x-text="validationErrors.outgoings"></div>
+
+<div class="config-section">
   <label for="ipv6">
     Enable IPv6
     <input id="ipv6" type="checkbox" x-model="ipv6" />
   </label>
-  <div class="help-text">Enables IPv6 NAT and routing when checked.</div>
+  <div class="help-text">Enables IPv6 forwarding, RA/DHCPv6 and ip6tables rules (there is no IPv6 NAT).</div>
 </div>
 
 ### Advanced Options
@@ -228,6 +248,12 @@ Configure SSID, station limits, MAC filtering, and other advanced access point s
   <div class="help-text">Network name broadcast by the access point.</div>
 </div>
 <div class="validation-error" role="alert" x-show="validationErrors.ssid" x-text="validationErrors.ssid"></div>
+
+<div class="config-section">
+  <label for="ssid-file">SSID File</label>
+  <input id="ssid-file" type="text" x-model="ssidFile" placeholder="/run/secrets/ssid" />
+  <div class="help-text">Optional path to a file whose first line holds the SSID. Overrides SSID when set.</div>
+</div>
 
 <div class="config-section">
   <label for="hide-ssid">
@@ -264,26 +290,28 @@ Configure SSID, station limits, MAC filtering, and other advanced access point s
 
 <div class="config-section" x-show="macFilter !== '0'">
   <label for="mac-acl-file">MAC ACL File Path</label>
-  <input id="mac-acl-file" type="text" x-model="macAclFile" placeholder="/etc/hostapd/mac ACL file" />
-  <div class="help-text">Path to the MAC address list file inside the container (e.g. /etc/hostapd/accept or /etc/hostapd/deny).</div>
+  <input id="mac-acl-file" type="text" x-model="macAclFile" placeholder="/etc/hostapd.accept" x-bind:class="{ 'invalid': validationErrors.macAclFile }" />
+  <div class="help-text">Path to the MAC address list file inside the container (e.g. /etc/hostapd.accept or /etc/hostapd.deny).</div>
 </div>
+<div class="validation-error" role="alert" x-show="validationErrors.macAclFile" x-text="validationErrors.macAclFile"></div>
 
 <div class="config-section">
   <label for="tx-power">TX Power</label>
   <input id="tx-power" type="text" x-model="txPower" placeholder="auto" x-bind:class="{ 'invalid': validationErrors.txPower }" />
-  <div class="help-text">Transmit power in dBm or "auto" to use the driver default. Leave empty to skip setting.</div>
+  <div class="help-text">Transmit power in dBm (fixed) or "auto" for driver/regulatory automatic control. Leave empty to skip setting.</div>
 </div>
 <div class="validation-error" role="alert" x-show="validationErrors.txPower" x-text="validationErrors.txPower"></div>
 
 <div class="config-section">
   <label for="interface">Interface</label>
-  <input id="interface" type="text" x-model="interface" placeholder="wlan0" />
-  <div class="help-text">Wireless network interface to use. Default is wlan0.</div>
+  <input id="interface" type="text" x-model="interface" placeholder="wlan0" x-bind:class="{ 'invalid': validationErrors.interface }" />
+  <div class="help-text">Wireless network interface to use (required, e.g. wlan0).</div>
 </div>
+<div class="validation-error" role="alert" x-show="validationErrors.interface" x-text="validationErrors.interface"></div>
 
 <div class="config-section">
   <label for="driver">Driver</label>
-  <input id="driver" type="text" x-model="driver" placeholder="nl80211" />
+  <input id="driver" type="text" x-model="driver" placeholder="rtl871xdrv" />
   <div class="help-text">hostapd driver override. Leave empty for the default nl80211 driver.</div>
 </div>
 
@@ -292,7 +320,7 @@ Configure SSID, station limits, MAC filtering, and other advanced access point s
 
 ### Generated Env File
 
-Environment file content for use with `--env-file`. Only non-default values are shown.
+Environment file content for use with `--env-file`. Only non-default values (plus required variables such as `INTERFACE`) are shown.
 
 <div class="config-section">
   <div class="env-file-header">
@@ -308,7 +336,7 @@ Environment file content for use with `--env-file`. Only non-default values are 
 
 ### Docker Run Command
 
-The complete `docker run` command with all required flags and non-default environment variables.
+The complete `docker run` command with all required flags and required/non-default environment variables.
 
 <div class="config-section">
   <label for="container-name">Container Name</label>

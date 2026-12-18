@@ -41,6 +41,13 @@ setup() {
     [ "${lines[@]: -1}" = "172.16.1.100,172.16.1.200,255.255.255.0,12h" ]
 }
 
+@test "default DHCP_RANGE rejects AP_ADDR inside the pool" {
+    AP_ADDR="192.168.254.150"
+    run dhcp_compute_range
+    [ "$status" -eq 1 ]
+    [[ "${lines[*]}" == *"contains AP_ADDR '192.168.254.150'"* ]]
+}
+
 @test "explicit DHCP_RANGE is preserved" {
     DHCP_RANGE="192.168.254.50,192.168.254.150,255.255.255.0,24h"
     run dhcp_compute_range

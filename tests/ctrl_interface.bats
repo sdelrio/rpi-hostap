@@ -5,6 +5,7 @@
 
 setup() {
     unset CTRL_INTERFACE
+    unset CTRL_IFACE_DIR
     unset HEALTHCHECK_DEEP
 }
 
@@ -42,6 +43,16 @@ load_lib() {
     run ctrl_interface_compute_conf
     [ "$status" -eq 0 ]
     [ "${lines[0]}" = "ctrl_interface=/var/run/hostapd" ]
+    [ "${lines[1]}" = "ctrl_interface_group=0" ]
+}
+
+@test "CTRL_IFACE_DIR overrides ctrl_interface path" {
+    load_lib
+    CTRL_INTERFACE=1
+    CTRL_IFACE_DIR=/run/custom-hostapd
+    run ctrl_interface_compute_conf
+    [ "$status" -eq 0 ]
+    [ "${lines[0]}" = "ctrl_interface=/run/custom-hostapd" ]
     [ "${lines[1]}" = "ctrl_interface_group=0" ]
 }
 

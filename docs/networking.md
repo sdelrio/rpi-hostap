@@ -64,6 +64,8 @@ For multiple interfaces:
 docker run ... -e OUTGOINGS=eth0,wwan0 ...
 ```
 
+Each named interface is validated at startup; startup fails if a listed interface does not exist.
+
 ---
 
-_Last updated: 2026-08-25_
+_Last updated: 2026-12-18_

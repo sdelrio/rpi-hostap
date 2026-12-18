@@ -16,6 +16,10 @@ Lightweight Docker container that turns a Raspberry Pi into a wireless Access Po
 | Stop clients from seeing each other | `AP_ISOLATION=1` | [README](../README.md#environment-variables) |
 | Use WPA3 (or WPA2/WPA3 transition mode) | `WPA_VERSION=3` / `mixed` | [WPA3 (SAE)](configuration.md#wpa3-sae), [verifying client SAE support](configuration.md#verifying-client-sae-support) |
 | Get faster WiFi (802.11n/ac, 5 GHz) | `HW_MODE=a`, `CHANNEL`, `HT_ENABLED`, `HT_CAPAB`, `VHT_ENABLED`, `VHT_CAPAB` | [HT/VHT tuning](configuration.md#htvht-80211nac-tuning) |
+| Use 802.11ax (Wi-Fi 6) | `HW_MODE=a`, `HE_ENABLED`, `HE_CAPAB` | [HE tuning](configuration.md#he-80211ax-tuning) |
+| Cap transmit power | `TX_POWER` | [Transmit power](configuration.md#transmit-power-optional) |
+| Set Protected Management Frames (PMF) | `PMF` | [PMF (802.11w)](configuration.md#pmf-80211w) |
+| Pass SSID/passphrase from files | `SSID_FILE`, `WPA_PASSPHRASE_FILE` | [Secret-file inputs](configuration.md#secret-file-inputs-optional) |
 | Use a different channel / country | `CHANNEL`, `COUNTRY_CODE` | [Regional channel validation](configuration.md#regional-channel-validation) |
 | Change the AP's IP address or DHCP range | `AP_ADDR`, `SUBNET`, `DHCP_RANGE`, `DHCP_LEASE` | [README](../README.md#environment-variables) |
 | Change DNS servers given to clients | `PRI_DNS`, `SEC_DNS` | [README](../README.md#environment-variables) |
@@ -39,6 +43,7 @@ Lightweight Docker container that turns a Raspberry Pi into a wireless Access Po
 | Auto-select WiFi channel | `CHANNEL=acs` | [ACS](configuration.md#automatic-channel-selection-acs) |
 | Use a non-standard WiFi driver | `DRIVER` | [Driver override](configuration.md#driver-override) |
 | Inject custom hostapd options | `HOSTAPD_EXTRA_OPTS` | [Extra hostapd options](configuration.md#extra-hostapd-options) |
+| Check the container version | `--version` flag | [Version](validation.md#version---version) |
 
 ## Contents
 
@@ -59,9 +64,10 @@ Lightweight Docker container that turns a Raspberry Pi into a wireless Access Po
 |------|-------|
 | List all environment variables | [README table](../README.md#environment-variables) |
 | Test a configuration without touching the system | [`wlanstart.sh --validate`](validation.md#dry-run-validation---validate) |
+| Check the image version | [`wlanstart.sh --version`](validation.md#version---version) |
 | Complete `docker run` example with all option groups | [README](../README.md#full-featured-example) |
 | List connected clients | [`clients.sh`](operations.md#client-inspection-optional) |
 
 ---
 
-_Last updated: 2026-08-24_
+_Last updated: 2026-12-18_

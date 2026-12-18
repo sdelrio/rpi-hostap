@@ -10,13 +10,13 @@ By default the hostapd control interface is not enabled, to keep the generated c
 docker run ... -e CTRL_INTERFACE=1 ...
 ```
 
-This emits `ctrl_interface=/var/run/hostapd` and `ctrl_interface_group=0` into `hostapd.conf`. Once enabled, list currently associated stations from inside the container:
+This emits `ctrl_interface=/var/run/hostapd` (or `$CTRL_IFACE_DIR` when set) and `ctrl_interface_group=0` into `hostapd.conf`. Once enabled, list currently associated stations from inside the container:
 
 ```bash
 docker exec rpi-hostap clients.sh
 ```
 
-Output includes MAC address, signal, connected time and tx/rx rates per station (as reported by `hostapd_cli all_sta`). The control interface directory can be overridden with `CTRL_IFACE_DIR` (default `/var/run/hostapd`).
+Output includes MAC address, signal, connected time and tx/rx rates per station (as reported by `hostapd_cli all_sta`). The socket directory used by `clients.sh` (and `healthcheck.sh`) defaults to `/var/run/hostapd` and can be overridden with `CTRL_IFACE_DIR`.
 
 For machine-readable output, pass `--json` to get a JSON array of station objects with `mac`, `aid`, `signal` and `connected_time` fields:
 
@@ -72,4 +72,4 @@ See also: the [deep healthcheck](healthcheck.md#deep-healthcheck-optional) uses 
 
 ---
 
-_Last updated: 2026-08-25_
+_Last updated: 2026-12-18_
