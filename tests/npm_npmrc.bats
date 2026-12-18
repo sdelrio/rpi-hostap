@@ -33,7 +33,9 @@ NPMRC="docs-site/.npmrc"
     [[ "$output" != *"postinstall"* ]]
 }
 
-@test "npm run build still works with ignore-scripts" {
-    run bash -c 'cd docs-site && npm run build 2>&1'
+@test "prebuild and build work with ignore-scripts" {
+    # ignore-scripts suppresses the implicit prebuild hook, so docs-build runs
+    # it explicitly before npm run build (see Makefile / CI.md).
+    run bash -c 'cd docs-site && npm run prebuild && npm run build 2>&1'
     [ "$status" -eq 0 ]
 }
