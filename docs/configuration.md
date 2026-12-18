@@ -30,7 +30,7 @@ See also: [regional channel validation](#regional-channel-validation) - channel 
 
 ### Verifying HT/VHT support
 
-Run this on the Raspberry Pi host (the container does not include `iw`):
+Run this on the Raspberry Pi host or inside the running container:
 
 ```bash
 iw list
@@ -266,13 +266,14 @@ For 2.4 GHz (`hw_mode=g` or `b`):
 | Europe (ETSI) | EU, UK, ES, ... (default) | 1–13 |
 | Japan | JP | 1–14 |
 
-Unknown countries fall back to the ETSI limit (1–13). A warning is emitted if `COUNTRY_CODE` is not set.
+Unknown countries fall back to the ETSI limit (1–13). A warning is emitted if `COUNTRY_CODE` is not set. Channel 14 is only allowed for Japan (`COUNTRY_CODE=JP`) with `HW_MODE=b` (802.11b); it is rejected for any other hardware mode (including `g` and `a`).
 
 ### 5 GHz Channels
 
 For 5 GHz (`hw_mode=a`), channels are validated against the allowed 5 GHz set:
 
-- **Non-DFS channels** (always allowed): 36, 40, 44, 48, 149, 153, 157, 161, 165
+- **Low-band non-DFS channels** (always allowed): 36, 40, 44, 48
+- **High-band non-DFS channels** (allowed only for `US`/`CA`/`MX`/`JP`; rejected for ETSI/default regions): 149, 153, 157, 161, 165
 - **[DFS](https://en.wikipedia.org/wiki/Dynamic_frequency_selection) channels** (allowed with a radar detection/CAC warning): 52, 56, 60, 64, 100–144 (in steps of 4)
 - Any other channel is rejected with a clear error.
 
@@ -321,7 +322,7 @@ The value is a newline-separated list of `key=value` pairs in raw hostapd.conf f
 
 ```bash
 docker run ... \
-  -e HOSTAPD_EXTRA_OPTS="auth_algs=3\nbeacon_int=100" \
+  -e HOSTAPD_EXTRA_OPTS=$'auth_algs=3\nbeacon_int=100' \
   ...
 ```
 
@@ -344,4 +345,4 @@ docker run ... \
 
 ---
 
-_Last updated: 2026-08-24_
+_Last updated: 2026-12-18_

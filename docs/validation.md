@@ -29,13 +29,21 @@ Dry-run validation is also the recommended first step when [troubleshooting a co
 It never mutates state: only rule existence checks (`iptables -C`), sysctl reads and `ip addr/link show` queries are performed.
 
 ```bash
-docker exec rpi-hostap /app/wlanstart.sh --check
+docker exec rpi-hostap /bin/wlanstart.sh --check
 ```
 
 See also: [dry-run validation](#dry-run-validation---validate) for checking the configuration itself before startup.
+
+## Version (`--version`)
+
+`wlanstart.sh --version` (alias `-V`) prints the container version from `WLANSTART_VERSION` (set at build time from the release tag). Outside the image it falls back to the release manifest via `scripts/get-version.sh` when `jq` is available, or prints `unknown`.
+
+```bash
+docker run --rm sdelrio/rpi-hostap:latest --version
+```
 
 See also: [regional channel validation](configuration.md#regional-channel-validation) (checked by the channel/regulatory validator), [MAC filtering](configuration.md#mac-address-filtering-optional) (file presence validated at start) and the [HT/VHT tuning notes](configuration.md#htvht-80211nac-tuning) for values passed through unvalidated.
 
 ---
 
-_Last updated: 2026-08-26_
+_Last updated: 2026-12-18_

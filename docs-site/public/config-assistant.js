@@ -3,20 +3,18 @@ const ENV_DEFAULTS = {
   WPA_PASSPHRASE: 'passw0rd',
   WPA_VERSION: '2',
   HW_MODE: 'g',
-  CHANNEL: 'acs',
-  COUNTRY_CODE: '',
+  CHANNEL: '11',
   SUBNET: '192.168.254.0',
   AP_ADDR: '192.168.254.1',
   PRI_DNS: '8.8.8.8',
   SEC_DNS: '8.8.4.4',
   DHCP_LEASE: '12h',
-  INTERFACE: 'wlan0',
 }
 
 const COMPONENT_DEFAULTS = {
   hwMode: 'g',
-  countryCode: '',
-  channel: 'acs',
+  countryCode: 'EU',
+  channel: '11',
   wpaVersion: '2',
   wpaPassphrase: 'passw0rd',
   showPassphrase: false,
@@ -27,11 +25,15 @@ const COMPONENT_DEFAULTS = {
   dhcpRangeAuto: true,
   dhcpRangeStart: '192.168.254.100',
   dhcpRangeEnd: '192.168.254.200',
+  dhcpRangeMask: '255.255.255.0',
   dhcpLease: '12h',
   priDns: '8.8.8.8',
   secDns: '8.8.4.4',
+  outgoings: '',
   ipv6: false,
   ssid: 'raspberry',
+  ssidFile: '',
+  wpaPassphraseFile: '',
   hideSsid: false,
   maxStations: '0',
   apIsolation: false,
@@ -60,13 +62,15 @@ const channels2G = {
   AU: [1,2,3,4,5,6,7,8,9,10,11,12,13],
   EU: [1,2,3,4,5,6,7,8,9,10,11,12,13],
 }
+// Channel rules mirror lib/core/channel.sh: 36-48 always allowed, DFS 52-144
+// allowed with a warning, 149-165 only for US/CA/MX/JP.
 const channels5G = {
   US: [36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165],
   CA: [36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165],
-  MX: [36,40,44,48,52,56,60,64,149,153,157,161,165],
-  JP: [36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140],
-  AU: [36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140],
-  EU: [36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140],
+  MX: [36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165],
+  JP: [36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165],
+  AU: [36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144],
+  EU: [36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144],
 }
 const dfsChannels = new Set([52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144])
 
@@ -84,22 +88,33 @@ function configAssistant() {
     ...COMPONENT_DEFAULTS,
 
     _buildAllVars() {
-      const v = {
-        SSID: this.ssid,
-        WPA_PASSPHRASE: this.wpaPassphrase,
+      const v = {}
+      if (this.ssidFile) v.SSID_FILE = this.ssidFile
+      else v.SSID = this.ssid
+      if (this.wpaPassphraseFile) v.WPA_PASSPHRASE_FILE = this.wpaPassphraseFile
+      else v.WPA_PASSPHRASE = this.wpaPassphrase
+      Object.assign(v, {
         WPA_VERSION: this.wpaVersion,
-        PMF: this.pmf,
         HW_MODE: this.hwMode,
         CHANNEL: this.channel === 'acs' ? 'acs' : this.channel,
-        COUNTRY_CODE: this.countryCode,
         SUBNET: this.subnet,
         AP_ADDR: this.apAddr,
         PRI_DNS: this.priDns,
         SEC_DNS: this.secDns,
-        DHCP_LEASE: this.dhcpLease,
         INTERFACE: this.interface,
+      })
+      if (this.countryCode) v.COUNTRY_CODE = this.countryCode
+
+      // PMF is omitted when auto-derived; the container derives it from WPA_VERSION.
+      if (!this.pmfAuto) v.PMF = this.pmf
+
+      if (this.dhcpRangeAuto) {
+        v.DHCP_LEASE = this.dhcpLease
+      } else {
+        v.DHCP_RANGE = `${this.dhcpRangeStart},${this.dhcpRangeEnd},${this.dhcpRangeMask},${this.dhcpLease}`
       }
 
+      if (this.outgoings) v.OUTGOINGS = this.outgoings
       if (this.hideSsid) v.HIDE_SSID = '1'
       if (this.apIsolation) v.AP_ISOLATION = '1'
       if (this.maxStations && this.maxStations !== '0') v.MAX_STATIONS = this.maxStations
@@ -139,9 +154,13 @@ function configAssistant() {
     },
 
     get availableChannels() {
-      const group = _countryGroup[this.countryCode]
+      const code = (this.countryCode || '').toUpperCase()
+      const group = _countryGroup[code] || 'EU'
       const list = this.hwMode === 'a' ? channels5G : channels2G
-      return group ? (list[group] || []) : []
+      const channels = list[group] || []
+      if (this.hwMode === 'a') return channels
+      // Channel 14 is only allowed in Japan with hw_mode=b (802.11b).
+      return channels.filter(ch => ch !== 14 || (group === 'JP' && this.hwMode === 'b'))
     },
 
     get subnetPrefix() {
@@ -151,17 +170,9 @@ function configAssistant() {
     },
 
     init() {
-      const channelSelect = document.getElementById('channel')
-      if (channelSelect) {
-        channelSelect.innerHTML = `
-          <option value="acs">Auto (ACS)</option>
-          <template x-for="ch in availableChannels" :key="ch">
-            <option :value="ch" x-text="dfsChannels.has(ch) ? ch + ' (DFS)' : ch"></option>
-          </template>
-        `
-      }
+      this._syncChannelState()
       this.$watch('hwMode', (mode) => {
-        this._syncChannel()
+        this._syncChannelState()
         if (mode !== 'a') {
           this.vhtEnabled = false
           this.vhtCapab = ''
@@ -169,13 +180,40 @@ function configAssistant() {
           this.heCapab = ''
         }
       })
-      this.$watch('countryCode', () => this._syncChannel())
+      this.$watch('countryCode', () => this._syncChannelState())
       this.$watch('wpaVersion', () => { if (this.pmfAuto) this._derivePmf() })
       this.$watch('pmfAuto', (on) => { if (on) this._derivePmf() })
       this.$watch('subnet', () => {
         if (this.dhcpRangeAuto) this._syncDhcpRange()
       })
       this.$watch('dhcpRangeAuto', (on) => { if (on) this._syncDhcpRange() })
+    },
+
+    _syncChannelState() {
+      this._syncChannel()
+      this._populateChannelOptions()
+    },
+
+    _populateChannelOptions() {
+      const select = document.getElementById('channel')
+      if (!select) return
+      select.innerHTML = ''
+      const acs = document.createElement('option')
+      acs.value = 'acs'
+      acs.textContent = 'Auto (ACS)'
+      select.appendChild(acs)
+      for (const ch of this.availableChannels) {
+        const opt = document.createElement('option')
+        opt.value = String(ch)
+        opt.textContent = dfsChannels.has(ch) ? `${ch} (DFS)` : String(ch)
+        select.appendChild(opt)
+      }
+      const current = this.channel === 'acs' ? 'acs' : String(this.channel)
+      select.value = current
+      if (select.value !== current) {
+        this.channel = 'acs'
+        select.value = 'acs'
+      }
     },
 
     _syncDhcpRange() {
@@ -237,49 +275,188 @@ function configAssistant() {
       this.showAllVars = !this.showAllVars
     },
 
+    _validateIpv4(value, label) {
+      const ipPattern = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/
+      const match = value.match(ipPattern)
+      if (!match) return `${label} must be a valid IPv4 address (e.g. 192.168.254.0)`
+      const octets = match.slice(1)
+      if (octets.some(o => (o.length > 1 && o.startsWith('0')) || Number(o) > 255)) {
+        return `${label} must be a valid IPv4 address (octets 0-255, no leading zeros)`
+      }
+      return null
+    },
+
+    _ipToInt(ip) {
+      return ip.split('.').reduce((acc, o) => ((acc << 8) + Number(o)) >>> 0, 0)
+    },
+
+    _maskInfo(mask) {
+      const err = this._validateIpv4(mask, 'Subnet mask')
+      if (err) return { error: err }
+      const maskInt = this._ipToInt(mask)
+      let prefix = 0
+      for (let bit = 31; bit >= 0; bit--) {
+        if (((maskInt >>> bit) & 1) === 1) prefix++
+        else break
+      }
+      const expected = prefix === 0 ? 0 : prefix === 32 ? 0xFFFFFFFF : ((0xFFFFFFFF << (32 - prefix)) >>> 0)
+      if ((maskInt >>> 0) !== expected) return { error: `Subnet mask '${mask}' is not contiguous` }
+      return { prefix, maskInt }
+    },
+
+    _effectiveMask() {
+      return this.dhcpRangeAuto ? '255.255.255.0' : this.dhcpRangeMask
+    },
+
     validateSsid() {
-      if (this.ssid.length < 1 || this.ssid.length > 32) return 'SSID must be 1-32 characters'
+      if (this.ssidFile) return null
+      const bytes = new TextEncoder().encode(this.ssid).length
+      if (bytes < 1 || bytes > 32) return 'SSID must be 1-32 bytes'
+      if (/\n|\r/.test(this.ssid)) return 'SSID cannot contain newlines'
       if (/[#=]/.test(this.ssid)) return 'SSID cannot contain # or ='
       if (/^\s|\s$/.test(this.ssid)) return 'SSID cannot have leading/trailing whitespace'
-      if (/\n/.test(this.ssid)) return 'SSID cannot contain newlines'
       return null
     },
 
     validatePassphrase() {
-      if (this.wpaPassphrase.length < 8) return 'Passphrase must be at least 8 characters'
-      if (this.wpaPassphrase.length > 63) return 'Passphrase must be 63 characters or fewer'
+      if (this.wpaPassphraseFile) return null
+      const bytes = new TextEncoder().encode(this.wpaPassphrase).length
+      if (bytes < 8) return 'Passphrase must be at least 8 bytes'
+      if (bytes > 63) return 'Passphrase must be 63 bytes or fewer'
       if (/[\x00-\x1f\x7f]/.test(this.wpaPassphrase)) return 'Passphrase cannot contain control characters'
       return null
     },
 
     validateSubnet() {
-      const ipPattern = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/
-      const match = this.subnet.match(ipPattern)
-      if (!match) return 'Subnet must be a valid IPv4 address (e.g. 192.168.254.0)'
-      const octets = match.slice(1).map(Number)
-      if (octets.some(o => o < 0 || o > 255)) return 'Subnet octets must be 0-255'
+      if (!this.subnet) return 'Subnet is required'
+      const err = this._validateIpv4(this.subnet, 'Subnet')
+      if (err) return err
+      const mask = this._effectiveMask()
+      const maskInfo = this._maskInfo(mask)
+      if (maskInfo.error) return null
+      if (((this._ipToInt(this.subnet) & maskInfo.maskInt) >>> 0) !== this._ipToInt(this.subnet)) {
+        return `Subnet must be a network address for mask ${mask} (host bits must be 0)`
+      }
+      return null
+    },
+
+    validateApAddr() {
+      if (!this.apAddr) return 'AP address is required'
+      const err = this._validateIpv4(this.apAddr, 'AP address')
+      if (err) return err
+      const maskInfo = this._maskInfo(this._effectiveMask())
+      if (maskInfo.error || this._validateIpv4(this.subnet, 'Subnet') !== null) return null
+      const subnetInt = this._ipToInt(this.subnet)
+      const apInt = this._ipToInt(this.apAddr)
+      if (((apInt & maskInfo.maskInt) >>> 0) !== ((subnetInt & maskInfo.maskInt) >>> 0)) {
+        return `AP address must be inside subnet ${this.subnet}/${maskInfo.prefix}`
+      }
+      if (this.dhcpRangeAuto) {
+        const autoStart = `${this.subnetPrefix}.100`
+        const autoEnd = `${this.subnetPrefix}.200`
+        if (apInt >= this._ipToInt(autoStart) && apInt <= this._ipToInt(autoEnd)) {
+          return `AP address must not be inside the default DHCP range (${autoStart}-${autoEnd})`
+        }
+      }
+      return null
+    },
+
+    validateDhcpRangeMask() {
+      if (this.dhcpRangeAuto) return null
+      return this._maskInfo(this.dhcpRangeMask).error || null
+    },
+
+    validateDhcpRange() {
+      if (this.dhcpRangeAuto) return null
+      const startErr = this._validateIpv4(this.dhcpRangeStart, 'DHCP range start')
+      if (startErr) return startErr
+      const endErr = this._validateIpv4(this.dhcpRangeEnd, 'DHCP range end')
+      if (endErr) return endErr
+      const startInt = this._ipToInt(this.dhcpRangeStart)
+      const endInt = this._ipToInt(this.dhcpRangeEnd)
+      if (startInt > endInt) return 'DHCP range start must not exceed end'
+      const maskInfo = this._maskInfo(this.dhcpRangeMask)
+      if (maskInfo.error || this._validateIpv4(this.subnet, 'Subnet') !== null) return null
+      const subnetInt = this._ipToInt(this.subnet)
+      for (const [name, addr, value] of [
+        ['start', this.dhcpRangeStart, startInt],
+        ['end', this.dhcpRangeEnd, endInt],
+      ]) {
+        if (((value & maskInfo.maskInt) >>> 0) !== ((subnetInt & maskInfo.maskInt) >>> 0)) {
+          return `DHCP range ${name} '${addr}' is outside subnet ${this.subnet}/${maskInfo.prefix}`
+        }
+      }
+      if (this._validateIpv4(this.apAddr, 'AP address') === null) {
+        const apInt = this._ipToInt(this.apAddr)
+        if (apInt >= startInt && apInt <= endInt) {
+          return `DHCP range must not contain AP_ADDR '${this.apAddr}'`
+        }
+      }
+      return null
+    },
+
+    validateDhcpLease() {
+      if (!/^[0-9]+[hms]?$/.test(this.dhcpLease)) {
+        return 'DHCP lease must be an integer optionally followed by h/m/s (e.g. 12h)'
+      }
+      return null
+    },
+
+    validatePmf() {
+      if (this.pmfAuto) return null
+      if (!['0', '1', '2'].includes(this.pmf)) {
+        return 'PMF must be 0 (disabled), 1 (optional) or 2 (required)'
+      }
+      if (this.wpaVersion === '3' && this.pmf === '0') {
+        return 'PMF=0 is incompatible with WPA_VERSION=3 (WPA3-SAE requires PMF)'
+      }
       return null
     },
 
     validateChannel() {
       if (this.channel === 'acs') return null
-      if (this.countryCode && !this.availableChannels.includes(parseInt(this.channel, 10))) {
-        return `Channel ${this.channel} is not available for ${this.countryCode}`
+      const ch = parseInt(this.channel, 10)
+      if (!this.availableChannels.includes(ch)) {
+        const code = (this.countryCode || 'EU').toUpperCase()
+        const band = this.hwMode === 'a' ? '5GHz' : '2.4GHz'
+        const channel14Hint = ch === 14 && code === 'JP' && this.hwMode !== 'b'
+          ? ' (channel 14 requires hw_mode=b)'
+          : ''
+        return `Channel ${this.channel} is not available for ${code} on ${band}${channel14Hint}`
       }
       return null
     },
 
     validateMaxStations() {
-      const val = parseInt(this.maxStations, 10)
-      if (isNaN(val) || val < 0) return 'Max stations must be a non-negative integer'
+      if (!/^[0-9]+$/.test(this.maxStations)) return 'Max stations must be a non-negative integer'
+      return null
+    },
+
+    validateOutgoings() {
+      if (!this.outgoings) return null
+      const parts = this.outgoings.split(',')
+      if (parts.some(p => !p || /\s/.test(p))) {
+        return 'Outgoing interfaces must be comma-separated names without spaces (e.g. eth0,wwan0)'
+      }
+      return null
+    },
+
+    validateInterface() {
+      if (!this.interface) return 'Interface is required'
+      return null
+    },
+
+    validateMacFilter() {
+      if (this.macFilter !== '0' && !this.macAclFile) {
+        return 'MAC_FILTER requires MAC ACL file path'
+      }
       return null
     },
 
     validateTxPower() {
       if (!this.txPower) return null
-      if (this.txPower.toLowerCase() === 'auto') return null
-      const val = parseInt(this.txPower, 10)
-      if (isNaN(val) || val <= 0) return 'TX power must be a positive integer or "auto"'
+      if (this.txPower === 'auto') return null
+      if (!/^[0-9]+$/.test(this.txPower)) return 'TX power must be an integer in dBm or "auto"'
       return null
     },
 
@@ -289,12 +466,28 @@ function configAssistant() {
       if (ssidErr) errors.ssid = ssidErr
       const passErr = this.validatePassphrase()
       if (passErr) errors.passphrase = passErr
+      const pmfErr = this.validatePmf()
+      if (pmfErr) errors.pmf = pmfErr
       const subnetErr = this.validateSubnet()
       if (subnetErr) errors.subnet = subnetErr
+      const apErr = this.validateApAddr()
+      if (apErr) errors.apAddr = apErr
+      const rangeMaskErr = this.validateDhcpRangeMask()
+      if (rangeMaskErr) errors.dhcpRangeMask = rangeMaskErr
+      const rangeErr = this.validateDhcpRange()
+      if (rangeErr) errors.dhcpRange = rangeErr
+      const leaseErr = this.validateDhcpLease()
+      if (leaseErr) errors.dhcpLease = leaseErr
       const channelErr = this.validateChannel()
       if (channelErr) errors.channel = channelErr
       const maxErr = this.validateMaxStations()
       if (maxErr) errors.maxStations = maxErr
+      const ifaceErr = this.validateInterface()
+      if (ifaceErr) errors.interface = ifaceErr
+      const outgoingsErr = this.validateOutgoings()
+      if (outgoingsErr) errors.outgoings = outgoingsErr
+      const macFilterErr = this.validateMacFilter()
+      if (macFilterErr) errors.macAclFile = macFilterErr
       const txErr = this.validateTxPower()
       if (txErr) errors.txPower = txErr
       return errors
@@ -307,7 +500,7 @@ function configAssistant() {
     resetToDefaults() {
       if (!confirm('Reset all settings to defaults?')) return
       Object.assign(this, COMPONENT_DEFAULTS)
-      this._syncChannel()
+      this._syncChannelState()
     }
   }
 }

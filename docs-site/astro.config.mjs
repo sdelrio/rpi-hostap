@@ -80,9 +80,15 @@ export default defineConfig({
           items: [
             { label: 'Overview', link: '/configuration' },
             { label: 'HT/VHT Tuning', link: '/configuration#htvht-80211nac-tuning' },
+            { label: 'HE (802.11ax) Tuning', link: '/configuration#he-80211ax-tuning' },
+            { label: 'Transmit Power', link: '/configuration#transmit-power-optional' },
             { label: 'MAC Filtering', link: '/configuration#mac-address-filtering-optional' },
+            { label: 'Secret-File Inputs', link: '/configuration#secret-file-inputs-optional' },
             { label: 'WPA3 / SAE', link: '/configuration#wpa3-sae' },
+            { label: 'PMF (802.11w)', link: '/configuration#pmf-80211w' },
             { label: 'Regional Channels', link: '/configuration#regional-channel-validation' },
+            { label: 'Driver Override', link: '/configuration#driver-override' },
+            { label: 'Extra hostapd Options', link: '/configuration#extra-hostapd-options' },
           ],
         },
         {

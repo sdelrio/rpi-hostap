@@ -24,16 +24,20 @@ It runs on Alpine Linux for minimal footprint.
 
 - The AP interface is selected via `INTERFACE` (required in normal mode).
 - `SSID` (default `raspberry`) sets the network name.
-- `HW_MODE` selects the band (`g` = 2.4 GHz default, `a` = 5 GHz); `CHANNEL`
-  (default `11`) sets the channel.
+- `HW_MODE` selects the band (`b`/`g` = 2.4 GHz with `g` default, `a` =
+  5 GHz); `CHANNEL` (default `11`) sets the channel.
 - `COUNTRY_CODE` (default `EU`, warning emitted when unset) sets the regulatory
   domain via `country_code=` in hostapd.conf.
 - Channel validation: channels are validated against the regulatory domain
-  (`US`/`CA`/`MX`: 1-11, `JP`: 1-14, others: 1-13) and hardware mode.
+  (`US`/`CA`/`MX`: 2.4 GHz 1-11, `JP`: 1-14, others: 1-13; channel 14 only for
+  `JP` with `HW_MODE=b`) and hardware mode. On 5 GHz, channels 149-165 require
+  `US`/`CA`/`MX`/`JP`; DFS channels 52-144 are allowed with a warning.
 - Optional 802.11n (`HT_ENABLED`, `HT_CAPAB`) and 802.11ac (`VHT_ENABLED`,
 `VHT_CAPAB`; requires `HW_MODE=a`) High Throughput tuning lines.
 - Optional 802.11ax (`HE_ENABLED`, `HE_CAPAB`; requires `HW_MODE=a`) High
 Efficiency tuning lines, mirroring the HT/VHT pattern.
+- Optional `TX_POWER` (`auto` or a fixed dBm value) applied at startup; failure
+  to apply it is fatal. `HOSTAPD_EXTRA_OPTS` appends raw hostapd.conf lines.
 - An optional `DRIVER` override replaces the default nl80211 driver line
   (e.g. for Realtek adapters needing `rtl871xdrv`).
 - Optional hidden SSID (`HIDE_SSID=1`), client limit (`MAX_STATIONS`, `0` =
@@ -45,7 +49,11 @@ Efficiency tuning lines, mirroring the HT/VHT pattern.
   credentials) configures WPA2-PSK by default.
 - `WPA_VERSION` selects: `2` = WPA2-PSK (default), `3` = WPA3-SAE, `mixed` =
   WPA2/WPA3 transition mode.
-- Passphrase length is validated against hostapd requirements (8-63 chars).
+- Optional `PMF` (`0`/`1`/`2`) overrides the WPA-derived `ieee80211w` default;
+  `PMF=0` is rejected with `WPA_VERSION=3`.
+- `SSID_FILE` and `WPA_PASSPHRASE_FILE` load the first line from a file,
+  overriding the direct `SSID`/`WPA_PASSPHRASE` values with a warning.
+- Passphrase length is validated against hostapd requirements (8-63 bytes).
 - Generated `hostapd.conf` includes `wpa_ptk_rekey=600` and `wmm_enabled=1`.
 
 ### 2.3 MAC filtering
@@ -93,8 +101,10 @@ Efficiency tuning lines, mirroring the HT/VHT pattern.
 - Deep check (`HEALTHCHECK_DEEP`): verifies hostapd reports `state=ENABLED`
   via `hostapd_cli status` (requires control interface enabled). Useful with
   DFS channels where CAC can delay beaconing (raise the start period, e.g. 90).
+- Optional station-count floor (`HEALTHCHECK_MIN_STATIONS`): fails when fewer
+  associated stations are reported (requires the control interface).
 
-### 2.8 Validate mode
+### 2.8 Validate mode and runtime audit
 
 - `wlanstart.sh --validate` (also `-t`/`--test`) performs a full dry run:
   applies env defaults, runs all validators (interface presence, channel vs
@@ -102,12 +112,17 @@ Efficiency tuning lines, mirroring the HT/VHT pattern.
   MAC filter setup) collecting all failures rather than stopping at the first,
   then prints the generated `hostapd.conf` and `dnsmasq.conf` to stdout.
 - Never touches interfaces, sysctls or firewall state in this mode.
-- Unknown options cause a usage error with exit code 1.
+- `wlanstart.sh --check` (also `-c`) performs a read-only audit of live state
+  (iptables/ip6tables rules, sysctls, interface address/link) against the
+  resolved configuration.
+- Unknown options cause a usage error with exit code 1. `--version` (`-V`)
+  prints `WLANSTART_VERSION` (set at image build time).
 
 ### 2.9 clients.sh
 
 - `clients.sh` lists stations currently associated with the AP via
-  `hostapd_cli all_sta`.
+  `hostapd_cli all_sta`; it also supports `--json`, `count`, `leases [--json]`
+  and `deauth <mac>`.
 - Requires `CTRL_INTERFACE` set (which enables `ctrl_interface` in
   hostapd.conf) and `INTERFACE`; socket directory defaults to
   `/var/run/hostapd` (`CTRL_IFACE_DIR`).
@@ -118,9 +133,10 @@ Efficiency tuning lines, mirroring the HT/VHT pattern.
 
 - apk packages in the Dockerfile are pinned to exact versions
   (`bash=...`, `hostapd=...`, etc.) and the base image is pinned
-  (`alpine:3.24.1`). This is deliberate: builds must be reproducible.
-  Do not loosen these pins; dependency bumps go through Renovate
-  (`renovate.json`), which opens PRs that update pins deliberately.
+  (`alpine:3.25.0`). This is deliberate: builds must be reproducible.
+  Do not loosen these pins; dependency bumps go through Dependabot
+  (`.github/dependabot.yaml`) and apk pin drift is enforced by
+  `scripts/check-apk-pins.sh` (`make apk-pins-check`).
 
 ### 3.2 Privileged mode + host networking
 
@@ -165,7 +181,7 @@ The following are out of scope:
 Placeholder for additional future decisions. Items under consideration will be
 recorded here once decided:
 
-- If `hostapd.conf`/`dnsmasq.conf` generation via heredocs grows unwieldy
+- If `hostapd.conf`/`dnsmasq.conf` generation via shell modules grows unwieldy
   (many more options), consider switching to template files rendered with
   `envsubst` instead of rewriting the entrypoint in another language. Bash
   remains the right tool: the scripts are glue (env interpolation, iptables,

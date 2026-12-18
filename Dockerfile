@@ -15,6 +15,7 @@ RUN apk upgrade --no-cache && \
     libssl3=3.5.10-r0 \
     libcrypto3=3.5.10-r0 \
     hostapd=2.12.1-r0 \
+    iw=6.17-r0 \
     iptables=1.8.13-r0 \
     dnsmasq=2.93-r0 \
     multirun=1.1.3-r0
