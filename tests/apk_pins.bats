@@ -90,3 +90,54 @@ EOF
     [ "$status" -eq 2 ]
     [[ "$output" == *"failed to download"* ]]
 }
+
+@test "--fix rewrites stale pins, keeps comments, and is idempotent" {
+    write_index "$MIRROR" v3.24 main \
+        bash 5.3.9-r2 libssl3 3.5.10-r0 libcrypto3 3.5.11-r0
+    write_index "$MIRROR" v3.24 community multirun 1.1.3-r0
+
+    dockerfile="$BATS_TEST_TMPDIR/Dockerfile-fix"
+    cat > "$dockerfile" <<'FILE'
+FROM alpine:3.24.2
+# bash=5.3.9-r1 remains in comments
+RUN apk upgrade --no-cache && \
+    apk add --no-cache \
+    bash=5.3.9-r1 \
+    libssl3=3.5.10-r0 \
+    libcrypto3=3.5.10-r0 \
+    multirun=1.1.3-r0
+FILE
+
+    run env ALPINE_MIRROR="file://$MIRROR" \
+        "$ROOT/scripts/check-apk-pins.sh" --fix "$dockerfile"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"UPDATE  bash: 5.3.9-r1 -> 5.3.9-r2"* ]]
+    [[ "$output" == *"UPDATE  libcrypto3: 3.5.10-r0 -> 3.5.11-r0"* ]]
+    [[ "$output" == *"updated 2 pin(s) for v3.24"* ]]
+    grep -q '^[[:space:]]*bash=5.3.9-r2 \\$' "$dockerfile"
+    grep -q '^[[:space:]]*libcrypto3=3.5.11-r0 \\$' "$dockerfile"
+    grep -q '^# bash=5.3.9-r1 remains in comments$' "$dockerfile"
+    ! grep -q '^[[:space:]]*bash=5.3.9-r1' "$dockerfile"
+
+    run env ALPINE_MIRROR="file://$MIRROR" \
+        "$ROOT/scripts/check-apk-pins.sh" --fix "$dockerfile"
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"all pins match v3.24"* ]]
+    [[ "$output" != *"UPDATE"* ]]
+}
+
+@test "--fix leaves Dockerfile untouched and exits 2 when a pin is missing" {
+    write_index "$MIRROR" v3.24 main bash 5.3.9-r2
+    write_index "$MIRROR" v3.24 community multirun 1.1.3-r0
+    dockerfile=$(write_dockerfile)
+    before=$(cat "$dockerfile")
+
+    run env ALPINE_MIRROR="file://$MIRROR" \
+        "$ROOT/scripts/check-apk-pins.sh" --fix "$dockerfile"
+
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"MISSING libssl3"* ]]
+    [ "$(cat "$dockerfile")" = "$before" ]
+}

@@ -35,7 +35,7 @@ else
   BUILDER = $(error Neither docker buildx nor podman found)
 endif
 
-.PHONY: all build test system-test taglatest prepare layer-check apk-pins-check docs-build docs-dev docs-clean docs-check
+.PHONY: all build test system-test taglatest prepare layer-check apk-pins-check apk-pins-update docs-build docs-dev docs-clean docs-check
 
 all: build test
 
@@ -54,6 +54,9 @@ layer-check:
 # from the Alpine branch selected by the Dockerfile FROM line.
 apk-pins-check:
 	scripts/check-apk-pins.sh
+
+apk-pins-update:
+	scripts/check-apk-pins.sh --fix
 
 prepare:
 ifeq ($(OS),Darwin)
