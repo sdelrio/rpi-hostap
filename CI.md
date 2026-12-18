@@ -34,8 +34,9 @@ Pin drift repairs itself without manual edits:
   dispatches `pr.yml`. The dispatch is required because a push made with
   `GITHUB_TOKEN` does not trigger normal PR workflows.
 - The weekly `apk-pins.yml` workflow runs `make apk-pins-update`; when drift is
-  found it commits to `chore/apk-pins-drift`, opens or reuses an automated PR,
-  dispatches `pr.yml`, and enables auto-merge.
+  found, `peter-evans/create-pull-request` (pinned to a full commit SHA) opens or
+  updates an automated PR on `chore/apk-pins-drift`, then the workflow
+  dispatches `pr.yml` and enables auto-merge.
 - Locally, run `make apk-pins-update` to refresh the pins by hand.
 
 ### `pull_request_target` policy
