@@ -181,3 +181,44 @@ run_validate() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"ieee80211ac=1"* ]]
 }
+
+@test "--validate rejects invalid boolean flags with option-specific errors (#486)" {
+    local assignment var
+    for assignment in HIDE_SSID=yes AP_ISOLATION=yes HT_ENABLED=yes VHT_ENABLED=yes HE_ENABLED=yes ; do
+        var=${assignment%%=*}
+        run run_validate INTERFACE=wlan0 SSID=x WPA_PASSPHRASE=supersecret \
+            HW_MODE=a CHANNEL=36 "${assignment}"
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"Invalid ${var} 'yes'. Must be 0 or 1."* ]]
+        [[ "$output" != *"=== /etc/hostapd.conf ==="* ]]
+    done
+}
+
+@test "--validate accepts explicit 0 for all boolean feature flags (#486)" {
+    run run_validate INTERFACE=wlan0 SSID=x WPA_PASSPHRASE=supersecret \
+        HIDE_SSID=0 AP_ISOLATION=0 HT_ENABLED=0 VHT_ENABLED=0 HE_ENABLED=0 \
+        HW_MODE=g CHANNEL=11
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"=== /etc/hostapd.conf ==="* ]]
+    [[ "$output" != *"ssid_hidden="* ]]
+    [[ "$output" != *"ap_isolate="* ]]
+    [[ "$output" != *"ieee80211n=1"* ]]
+    [[ "$output" != *"ieee80211ac=1"* ]]
+    [[ "$output" != *"ieee80211ax=1"* ]]
+}
+
+@test "normal startup rejects invalid boolean flags with option-specific errors (#486)" {
+    local stubdir="${BATS_TEST_TMPDIR}/boolean-stubs"
+    mkdir -p "${stubdir}"
+    printf '#!/bin/bash\nexit 0\n' > "${stubdir}/iptables"
+    chmod +x "${stubdir}/iptables"
+    local assignment var
+    for assignment in HIDE_SSID=yes AP_ISOLATION=yes HT_ENABLED=yes VHT_ENABLED=yes HE_ENABLED=yes ; do
+        var=${assignment%%=*}
+        run env -i PATH="${PATH}" HOME="${HOME}" IPTABLES_BASE="${stubdir}/iptables" \
+            INTERFACE=wlan0 SSID=x WPA_PASSPHRASE=supersecret \
+            HW_MODE=a CHANNEL=36 "${assignment}" "${SCRIPT}"
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"Invalid ${var} 'yes'. Must be 0 or 1."* ]]
+    done
+}

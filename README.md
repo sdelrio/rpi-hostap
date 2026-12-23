@@ -111,8 +111,8 @@ docker run -d \
 | `DHCP_LEASE_FILE` | No | Path to the dnsmasq lease file used by `clients.sh leases` and emitted as `dhcp-leasefile=` | `/tmp/dnsmasq.leases` |
 | `MAX_STATIONS` | No | Max connected clients (`0` = unlimited) | `0` |
 | `TX_POWER` | No | Transmit power: integer dBm (fixed, e.g. `20`) or `auto`. Unset leaves the driver default. Must respect `COUNTRY_CODE` regulatory limits; startup is fatal if the value cannot be applied. See [Transmit Power](docs/configuration.md#transmit-power-optional) | unset |
-| `HIDE_SSID` | No | Hide SSID broadcast (`1` = hidden) | `0` |
-| `AP_ISOLATION` | No | Isolate clients from each other (`1` = enabled) | `0` |
+| `HIDE_SSID` | No | Hide SSID broadcast (`1` = hidden; `0`/empty = disabled; other values rejected) | `0` |
+| `AP_ISOLATION` | No | Isolate clients from each other (`1` = enabled; `0`/empty = disabled; other values rejected) | `0` |
 | `COUNTRY_CODE` | No | Regulatory domain (`US`/`CA`/`MX`: 2.4GHz ch 1-11, `JP`: ch 1-14 with ch 14 only for `HW_MODE=b`, others: ch 1-13; 5GHz ch 149-165 only for `US`/`CA`/`MX`/`JP`). Sets `country_code` in hostapd.conf | `EU` |
 | `WPA_VERSION` | No | WPA version: `2` = WPA2-PSK, `3` = WPA3-SAE (requires client support), `mixed` = WPA2/WPA3 transition (legacy clients allowed) | `2` |
 | `PMF` | No | Protected Management Frames / 802.11w (`ieee80211w=`): `0` = disabled, `1` = optional, `2` = required. Overrides the WPA-derived default (`2` for `WPA_VERSION=3`, `1` for `mixed`, none for `2`); `0` is rejected with `WPA_VERSION=3`. See [PMF](docs/configuration.md#pmf-80211w) | unset |
@@ -122,17 +122,17 @@ docker run -d \
 | `PRI_DNS` | No | Primary DNS server advertised to DHCP clients. Must be a valid IPv4 address (dotted quad, e.g. `8.8.8.8`) | `8.8.8.8` |
 | `SEC_DNS` | No | Secondary DNS server advertised to DHCP clients. Must be a valid IPv4 address (dotted quad, e.g. `8.8.4.4`) | `8.8.4.4` |
 | `DRIVER` | No | hostapd driver line override (e.g. `rtl871xdrv`); omit for the default `driver=nl80211`-based config | unset |
-| `HT_ENABLED` | No | Enable 802.11n High Throughput (`ieee80211n=1`). Set to any non-empty value to enable; see [HT/VHT tuning](docs/configuration.md#htvht-80211nac-tuning) | unset |
-| `HT_CAPAB` | No | 802.11n capabilities string (`ht_capab=` in hostapd.conf); requires `HT_ENABLED` | unset |
-| `VHT_ENABLED` | No | Enable 802.11ac Very High Throughput (`ieee80211ac=1`); requires 5 GHz (`HW_MODE=a`) | unset |
-| `VHT_CAPAB` | No | 802.11ac capabilities string (`vht_capab=` in hostapd.conf); requires `VHT_ENABLED` | unset |
-| `HE_ENABLED` | No | Enable 802.11ax High Efficiency (`ieee80211ax=1`); requires 5 GHz (`HW_MODE=a`); see [HE (802.11ax) tuning](docs/configuration.md#he-80211ax-tuning) | unset |
-| `HE_CAPAB` | No | 802.11ax capabilities string (`he_capab=` in hostapd.conf); requires `HE_ENABLED` | unset |
+| `HT_ENABLED` | No | Enable 802.11n High Throughput (`ieee80211n=1`). Set to `1` to enable; `0`/empty disables; other values rejected. See [HT/VHT tuning](docs/configuration.md#htvht-80211nac-tuning) | unset |
+| `HT_CAPAB` | No | 802.11n capabilities string (`ht_capab=` in hostapd.conf); requires `HT_ENABLED=1` | unset |
+| `VHT_ENABLED` | No | Enable 802.11ac Very High Throughput (`ieee80211ac=1`); `1` = enabled, `0`/empty = disabled, other values rejected; requires 5 GHz (`HW_MODE=a`) | unset |
+| `VHT_CAPAB` | No | 802.11ac capabilities string (`vht_capab=` in hostapd.conf); requires `VHT_ENABLED=1` | unset |
+| `HE_ENABLED` | No | Enable 802.11ax High Efficiency (`ieee80211ax=1`); `1` = enabled, `0`/empty = disabled, other values rejected; requires 5 GHz (`HW_MODE=a`); see [HE (802.11ax) tuning](docs/configuration.md#he-80211ax-tuning) | unset |
+| `HE_CAPAB` | No | 802.11ax capabilities string (`he_capab=` in hostapd.conf); requires `HE_ENABLED=1` | unset |
 | `HOSTAPD_EXTRA_OPTS` | No | Extra hostapd.conf lines, newline-separated, appended verbatim after all generated lines. Unvalidated: invalid values surface as hostapd config errors in logs (e.g. `$'auth_algs=3\nbeacon_int=100'`) | unset |
 | `HEALTHCHECK_START_PERIOD` | No | Grace period (seconds) after container start during which the healthcheck always passes. Measured from the container's own recorded start time (`/run/hostap-started`), not host uptime; see [Health Check](docs/healthcheck.md) and [Script grace vs Docker start-period](docs/healthcheck.md#script-grace-vs-docker-start-period). Note: this only extends the script-side grace window - Docker's own `--start-period` stays baked at 15s in the image, so failures after the script grace but during slow bring-up (e.g. DFS CAC) count toward Docker's retries; override with `--health-start-period` or compose `start_period` | `15` |
 | `CTRL_INTERFACE` | No | Enable hostapd control interface (any non-empty value); allows `clients.sh` to list stations, see [Client Inspection](docs/operations.md#client-inspection-optional) | unset |
 | `CTRL_IFACE_DIR` | No | Control interface socket directory used by hostapd.conf, `clients.sh` and `healthcheck.sh` | `/var/run/hostapd` |
-| `HEALTHCHECK_DEEP` | No | Opt-in deep healthcheck verifying the AP is actually beaconing via `hostapd_cli status`; see [Deep Healthcheck](docs/healthcheck.md#deep-healthcheck-optional) | unset |
+| `HEALTHCHECK_DEEP` | No | Opt-in deep healthcheck verifying the AP is actually beaconing via `hostapd_cli status` (any non-empty value); see [Deep Healthcheck](docs/healthcheck.md#deep-healthcheck-optional) | unset |
 | `HEALTHCHECK_MIN_STATIONS` | No | Minimum number of associated stations required by the healthcheck (fails with expected vs actual count below the threshold). Opt-in; requires the control interface (`CTRL_INTERFACE` or `HEALTHCHECK_DEEP`). Note the DFS/CAC caveat in [docs/healthcheck.md](docs/healthcheck.md) | unset |
 | `HEALTHCHECK_STARTED_FILE` | No | Path to the file where the entrypoint records the container start time used by the healthcheck grace period (internal/testing hook) | `/run/hostap-started` |
 | `FAILURE_LOG_DIR` | No | Directory where daemon logs are preserved on crash; see [Preserved failure logs](docs/troubleshooting.md#preserved-failure-logs) | `/var/log/hostap-failures` |

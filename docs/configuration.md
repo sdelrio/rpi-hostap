@@ -22,6 +22,7 @@ docker run ... \
 
 - `HT_ENABLED=1` emits `ieee80211n=1`; `HT_CAPAB` sets the optional `ht_capab=` line.
 - `VHT_ENABLED=1` emits `ieee80211ac=1` and requires 5 GHz operation (`HW_MODE=a`); `VHT_CAPAB` sets the optional `vht_capab=` line.
+- Boolean flags (`HT_ENABLED`, `VHT_ENABLED`, `HE_ENABLED`, `HIDE_SSID`, `AP_ISOLATION`) accept `1` to enable and `0`/empty to disable; any other value fails validation. Non-empty opt-ins such as `CTRL_INTERFACE` and `HEALTHCHECK_DEEP` use the separate non-empty convention.
 - Capabilities depend on what your WiFi adapter supports - check `iw list` output (`HT capabilities` / `VHT capabilities`) before enabling. See [Verifying HT/VHT support](#verifying-htvht-support) below for what to look for.
 - Common `ht_capab` flags: `[HT40+]`/`[HT40-]` (40 MHz channels), `[SHORT-GI-20]`, `[SHORT-GI-40]`. Common `vht_capab` flags: `[SHORT-GI-80]`, `[MAX-MPDU-3895]`, `[SU-BEAMFORMER]`.
 - `HT_CAPAB`/`VHT_CAPAB` values are passed through to hostapd unvalidated; invalid strings surface as hostapd config errors in `docker logs`.

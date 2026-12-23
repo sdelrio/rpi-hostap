@@ -26,18 +26,26 @@ load_lib() {
     [ "$output" = "ap_isolate=1" ]
 }
 
-@test "AP_ISOLATION=0 produces ap_isolate=0" {
+@test "AP_ISOLATION=0 produces no config line (#486)" {
     load_lib
     AP_ISOLATION=0
     run ap_isolation_compute_line
     [ "$status" -eq 0 ]
-    [ "$output" = "ap_isolate=0" ]
+    [ "$output" = "" ]
 }
 
-@test "AP_ISOLATION empty string produces ap_isolate with empty value" {
+@test "AP_ISOLATION empty string produces no config line (#486)" {
     load_lib
     AP_ISOLATION=""
     run ap_isolation_compute_line
     [ "$status" -eq 0 ]
-    [ "$output" = "ap_isolate=" ]
+    [ "$output" = "" ]
+}
+
+@test "AP_ISOLATION invalid value fails validation with option name (#486)" {
+    load_lib
+    AP_ISOLATION=yes
+    run ap_isolation_compute_line
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Invalid AP_ISOLATION 'yes'. Must be 0 or 1."* ]]
 }
