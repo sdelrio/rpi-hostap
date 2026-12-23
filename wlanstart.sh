@@ -53,32 +53,49 @@ trap handle_signal SIGINT SIGTERM SIGHUP
 # to stdout instead of touching the system.
 VALIDATE_ONLY=0
 CHECK_ONLY=0
-case "${1:-}" in
-    --validate|-t|--test)
-        VALIDATE_ONLY=1
-        shift
-        ;;
-    --check|-c)
-        CHECK_ONLY=1
-        shift
-        ;;
-    --version|-V)
-        if [ -n "${WLANSTART_VERSION:-}" ] ; then
-            echo "${WLANSTART_VERSION}"
-        elif command -v jq >/dev/null 2>&1 && [ -f "$(dirname "$0")/scripts/get-version.sh" ] ; then
-            bash "$(dirname "$0")/scripts/get-version.sh" 2>/dev/null || echo "unknown"
-        else
-            echo "unknown"
-        fi
-        exit 0
-        ;;
-    "")
-        ;;
-    *)
-        echo "[Error] Unknown option '${1}'. Usage: wlanstart.sh [--version|-V|--validate|-t|--test|--check|-c]" >&2
-        exit 1
-        ;;
-esac
+CHECK_JSON=0
+while [ "$#" -gt 0 ] ; do
+    case "$1" in
+        --validate|-t|--test)
+            VALIDATE_ONLY=1
+            shift
+            ;;
+        --check|-c)
+            CHECK_ONLY=1
+            shift
+            ;;
+        --json)
+            CHECK_JSON=1
+            shift
+            ;;
+        --version|-V)
+            if [ -n "${WLANSTART_VERSION:-}" ] ; then
+                echo "${WLANSTART_VERSION}"
+            elif command -v jq >/dev/null 2>&1 && [ -f "$(dirname "$0")/scripts/get-version.sh" ] ; then
+                bash "$(dirname "$0")/scripts/get-version.sh" 2>/dev/null || echo "unknown"
+            else
+                echo "unknown"
+            fi
+            exit 0
+            ;;
+        "")
+            shift
+            ;;
+        *)
+            echo "[Error] Unknown option '${1}'. Usage: wlanstart.sh [--version|-V|--validate|-t|--test|--check|-c [--json]]" >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [ "${CHECK_JSON}" = "1" ] && [ "${CHECK_ONLY}" != "1" ] ; then
+    echo "[Error] --json requires --check." >&2
+    exit 1
+fi
+if [ "${VALIDATE_ONLY}" = "1" ] && [ "${CHECK_ONLY}" = "1" ] ; then
+    echo "[Error] --validate and --check cannot be combined." >&2
+    exit 1
+fi
 
 if [ "${VALIDATE_ONLY}" != "1" ] && [ "${CHECK_ONLY}" != "1" ] ; then
     # Record container start time so healthcheck.sh can measure the grace
@@ -199,7 +216,11 @@ run_check_mode() {
     fi
     export DHCP_PREFIX
 
-    check_run_audit
+    if [ "${CHECK_JSON}" = "1" ] ; then
+        check_run_audit_json
+    else
+        check_run_audit
+    fi
 }
 
 if [ "${CHECK_ONLY}" = "1" ] ; then

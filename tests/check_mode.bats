@@ -146,3 +146,149 @@ load_check() {
     [ "$status" -eq 1 ]
     [[ "$output" == *"[FAIL]"* ]]
 }
+
+create_cli_stubs() {
+    STUBDIR="${BATS_TEST_TMPDIR}/cli-stubs"
+    PROCDIR="${BATS_TEST_TMPDIR}/cli-proc"
+    mkdir -p "${STUBDIR}" "${PROCDIR}"
+    echo 1 > "${PROCDIR}/ip_forward"
+    echo 1 > "${PROCDIR}/ip_dynaddr"
+    cat > "${STUBDIR}/ip" <<'EOF'
+#!/bin/bash
+case "$1 $2" in
+  "link show") echo "3: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> state UP" ;;
+  "addr show") echo "    inet 192.168.254.1/24 scope global wlan0" ;;
+esac
+exit 0
+EOF
+    printf '#!/bin/bash\nexit 0\n' > "${STUBDIR}/iptables"
+    cp "${STUBDIR}/iptables" "${STUBDIR}/ip6tables"
+    chmod +x "${STUBDIR}/ip" "${STUBDIR}/iptables" "${STUBDIR}/ip6tables"
+}
+
+check_cli() {
+    env -i PATH="${PATH}" HOME="${HOME}" COUNTRY_CODE=EU \
+        INTERFACE=wlan0 SSID=x WPA_PASSPHRASE=supersecret \
+        SUBNET=192.168.254.0 AP_ADDR=192.168.254.1 \
+        DHCP_RANGE=192.168.254.100,192.168.254.200,255.255.255.0,12h \
+        IPV6="${IPV6:-0}" \
+        CHECK_IP_BASE="${CLI_IP_BASE:-${STUBDIR}/ip}" \
+        IPTABLES_BASE="${CLI_IPTABLES_BASE:-${STUBDIR}/iptables}" \
+        IP6TABLES_BASE="${CLI_IP6TABLES_BASE:-${STUBDIR}/ip6tables}" \
+        SYSCTL_BASE="${PROCDIR}" \
+        CHECK_SYSCTL_BASE="${PROCDIR}" \
+        "${SCRIPT}" "$@"
+}
+
+@test "--check --json emits valid all-pass JSON with schema and no text output (#488)" {
+    create_cli_stubs
+    run check_cli --check --json
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"[OK]"* ]]
+    [[ "$output" != *"[FAIL]"* ]]
+    [[ "$output" != *$'\e'* ]]
+    printf '%s' "$output" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["interface"] == "wlan0"
+assert d["subnet"] == "192.168.254.0"
+assert d["prefix"] == 24
+assert d["ap_addr"] == "192.168.254.1"
+assert d["ipv6"] is False
+assert d["ok"] is True
+assert d["failures"] == 0
+assert [c["id"] for c in d["checks"]] == ["masquerade", "forward", "sysctls", "interface_addr"]
+assert all(c["status"] == "ok" for c in d["checks"])
+'
+}
+
+@test "--check --json reports failures with matching exit status and JSON-only output (#488)" {
+    create_cli_stubs
+    CLI_IPTABLES_BASE="${BATS_TEST_TMPDIR}/no-such-iptables" run check_cli --check --json
+    [ "$status" -eq 1 ]
+    [[ "$output" != *"[FAIL]"* ]]
+    [[ "$output" != *"[Error]"* ]]
+    printf '%s' "$output" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["ok"] is False
+assert d["failures"] == 2
+by_id = {c["id"]: c for c in d["checks"]}
+assert by_id["masquerade"]["status"] == "fail"
+assert by_id["forward"]["status"] == "fail"
+assert by_id["sysctls"]["status"] == "ok"
+assert by_id["interface_addr"]["status"] == "ok"
+'
+    CLI_IPTABLES_BASE="${BATS_TEST_TMPDIR}/no-such-iptables" run check_cli --check
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"[FAIL]"* ]]
+}
+
+@test "--check --json includes ipv6_forward check when IPV6=1 (#488)" {
+    create_cli_stubs
+    IPV6=1 CLI_IP6TABLES_BASE="${BATS_TEST_TMPDIR}/no-such-ip6tables" \
+        run check_cli --check --json
+    [ "$status" -eq 1 ]
+    printf '%s' "$output" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["ipv6"] is True
+assert d["failures"] == 1
+by_id = {c["id"]: c for c in d["checks"]}
+assert by_id["ipv6_forward"]["status"] == "fail"
+assert "ip6tables FORWARD rules for wlan0" in by_id["ipv6_forward"]["label"]
+'
+}
+
+@test "--check --json JSON-escapes environment-derived strings (#488)" {
+    load_check
+    echo 1 > "${CHECK_SYSCTL_BASE}/ip_forward"
+    echo 1 > "${CHECK_SYSCTL_BASE}/ip_dynaddr"
+    INTERFACE='wlan"0\edge'
+    run check_run_audit_json
+    [ "$status" -eq 0 ]
+    printf '%s' "$output" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["interface"] == "wlan\"0\\edge", d["interface"]
+assert "wlan\"0\\edge" in d["checks"][1]["label"]
+assert "wlan\"0\\edge" in d["checks"][3]["label"]
+'
+}
+
+@test "--check --json accepts --json before --check and -c alias (#488)" {
+    create_cli_stubs
+    run check_cli -c --json
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'"ok": true'* ]]
+
+    run check_cli --json --check
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'"ok": true'* ]]
+}
+
+@test "--json without --check is a usage error (#488)" {
+    run env -i PATH="${PATH}" HOME="${HOME}" "${SCRIPT}" --json
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"--json requires --check"* ]]
+    [[ "$output" != *'"checks"'* ]]
+
+    run env -i PATH="${PATH}" HOME="${HOME}" "${SCRIPT}" --validate --json
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"--json requires --check"* ]]
+}
+
+@test "--validate and --check cannot be combined (#488)" {
+    run env -i PATH="${PATH}" HOME="${HOME}" "${SCRIPT}" --validate --check
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"cannot be combined"* ]]
+}
+
+@test "--check --json leaves stdout empty on pre-audit configuration errors (#488)" {
+    local out="${BATS_TEST_TMPDIR}/json-out"
+    local err="${BATS_TEST_TMPDIR}/json-err"
+    run bash -c "env -i PATH='${PATH}' HOME='${HOME}' '${SCRIPT}' --check --json >'${out}' 2>'${err}'"
+    [ "$status" -eq 1 ]
+    [ ! -s "${out}" ]
+    [[ "$(cat "${err}")" == *"An interface must be specified."* ]]
+}

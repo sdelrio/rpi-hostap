@@ -32,6 +32,37 @@ It never mutates state: only rule existence checks (`iptables -C`), sysctl reads
 docker exec rpi-hostap /bin/wlanstart.sh --check
 ```
 
+### JSON output
+
+Pass `--json` with `--check` (or `-c`) to emit a single JSON document to stdout instead of text lines. `--json` may appear before or after `--check`, and works with `-c --json`. It does not require `jq`.
+
+```bash
+docker exec rpi-hostap /bin/wlanstart.sh --check --json
+```
+
+Schema:
+
+```json
+{
+  "interface": "wlan0",
+  "subnet": "192.168.254.0",
+  "prefix": 24,
+  "ap_addr": "192.168.254.1",
+  "ipv6": false,
+  "ok": false,
+  "failures": 1,
+  "checks": [
+    {"id": "masquerade", "label": "MASQUERADE rule for 192.168.254.0/24", "status": "ok"},
+    {"id": "forward", "label": "FORWARD rules for wlan0", "status": "fail"}
+  ]
+}
+```
+
+- `checks` contains one object per audit item with a stable `id` (`masquerade`, `forward`, `ipv6_forward`, `sysctls`, `interface_addr`), a human-readable `label`, and a `status` of `ok` or `fail`. `ipv6_forward` is present only when `IPV6=1`.
+- String values derived from the environment are JSON-escaped.
+- Exit status is `0` when every check passes and `1` when any check fails; `ok` and `failures` mirror that result.
+- Pre-audit configuration errors (for example missing `INTERFACE` or invalid `DHCP_RANGE`) are reported on stderr with exit status `1` and no JSON on stdout. `--json` without `--check` is a usage error.
+
 See also: [dry-run validation](#dry-run-validation---validate) for checking the configuration itself before startup.
 
 ## Version (`--version`)
