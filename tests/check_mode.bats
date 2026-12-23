@@ -82,6 +82,33 @@ load_check() {
     [[ "$output" == *"MASQUERADE rule for 192.168.254.0/28"* ]]
 }
 
+@test "--check derives /28 prefix from DHCP_RANGE for audit labels (#483)" {
+    local stubdir="${BATS_TEST_TMPDIR}/check28-stubs"
+    local procdir="${BATS_TEST_TMPDIR}/check28-proc"
+    mkdir -p "${stubdir}" "${procdir}"
+    echo 1 > "${procdir}/ip_forward"
+    echo 1 > "${procdir}/ip_dynaddr"
+    printf '#!/bin/bash\ncase "$1 $2" in "link show") echo "3: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> state UP" ;; "addr show") echo "    inet 192.168.254.17/28 scope global wlan0" ;; esac\nexit 0\n' > "${stubdir}/ip"
+    printf '#!/bin/bash\nexit 0\n' > "${stubdir}/iptables"
+    cp "${stubdir}/iptables" "${stubdir}/ip6tables"
+    chmod +x "${stubdir}"/ip "${stubdir}"/iptables "${stubdir}"/ip6tables
+
+    run env -i PATH="${PATH}" HOME="${HOME}" \
+        INTERFACE=wlan0 SSID=x WPA_PASSPHRASE=supersecret \
+        SUBNET=192.168.254.16 AP_ADDR=192.168.254.17 \
+        DHCP_RANGE=192.168.254.20,192.168.254.30,255.255.255.240,12h \
+        CHECK_IP_BASE="${stubdir}/ip" \
+        IPTABLES_BASE="${stubdir}/iptables" \
+        IP6TABLES_BASE="${stubdir}/ip6tables" \
+        SYSCTL_BASE="${procdir}" \
+        CHECK_SYSCTL_BASE="${procdir}" \
+        "${SCRIPT}" --check
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[OK]   MASQUERADE rule for 192.168.254.16/28"* ]]
+    [[ "$output" == *"[OK]   192.168.254.17/28 assigned to wlan0, link UP"* ]]
+    [[ "$output" != *"/24"* ]]
+}
+
 @test "--check never mutates state" {
     local stubdir="${BATS_TMPDIR}/check-mode-stubs"
     mkdir -p "${stubdir}"

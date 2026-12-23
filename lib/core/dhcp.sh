@@ -16,8 +16,10 @@
 # DHCP_RANGE, any mask is accepted as long as SUBNET is its network
 # address; anything else - including wrong octet counts - is rejected
 # explicitly instead of being silently mangled into a bogus range.
-# The derived prefix is exported as DHCP_PREFIX for lib/sys/interface.sh
-# and lib/sys/nat.sh.
+# Direct callers get DHCP_PREFIX set and exported for lib/sys/interface.sh
+# and lib/sys/nat.sh. Callers running dhcp_compute_range in a command
+# substitution subshell must derive and export DHCP_PREFIX in the parent
+# shell via dhcp_derive_prefix (#483).
 #
 # Semantic validation (explicit DHCP_RANGE only): start must not exceed
 # end (numeric 32-bit compare), both endpoints must lie inside
@@ -69,6 +71,20 @@ dhcp_check_ap_addr_in_subnet() {
 # h (hours), m (minutes) or s (seconds), e.g. 12h, 30m, 3600.
 dhcp_validate_lease_time() {
     [[ "${1:-}" =~ ^[0-9]+[hms]?$ ]]
+}
+
+# dhcp_derive_prefix prints the CIDR prefix for the validated DHCP_RANGE
+# (from its netmask field), or 24 when DHCP_RANGE is unset (default range).
+# Callers assign and export the result as DHCP_PREFIX in the parent shell so
+# it is visible after dhcp_compute_range runs in command substitution.
+dhcp_derive_prefix() {
+    if [ -z "${DHCP_RANGE:-}" ] ; then
+        echo "24"
+        return 0
+    fi
+    local netmask
+    IFS=',' read -r _ _ netmask _ <<<"${DHCP_RANGE}"
+    validation_netmask_to_prefix "${netmask}"
 }
 
 dhcp_compute_range() {
