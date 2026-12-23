@@ -45,17 +45,17 @@ ipv6_apply_rules() {
         nat_validate_outgoings || return 1
         for int in "${ints[@]}" ; do
             ip6tables -D FORWARD -i "${int}" -o "${INTERFACE}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT > /dev/null 2>&1 || true
-            ip6tables -A FORWARD -i "${int}" -o "${INTERFACE}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+            ip6tables -A FORWARD -i "${int}" -o "${INTERFACE}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT || return 1
 
             ip6tables -D FORWARD -i "${INTERFACE}" -o "${int}" -j ACCEPT > /dev/null 2>&1 || true
-            ip6tables -A FORWARD -i "${INTERFACE}" -o "${int}" -j ACCEPT
+            ip6tables -A FORWARD -i "${INTERFACE}" -o "${int}" -j ACCEPT || return 1
         done
     else
         ip6tables -D FORWARD -o "${INTERFACE}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT > /dev/null 2>&1 || true
-        ip6tables -A FORWARD -o "${INTERFACE}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+        ip6tables -A FORWARD -o "${INTERFACE}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT || return 1
 
         ip6tables -D FORWARD -i "${INTERFACE}" -j ACCEPT > /dev/null 2>&1 || true
-        ip6tables -A FORWARD -i "${INTERFACE}" -j ACCEPT
+        ip6tables -A FORWARD -i "${INTERFACE}" -j ACCEPT || return 1
     fi
 }
 
