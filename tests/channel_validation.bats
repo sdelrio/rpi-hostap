@@ -571,6 +571,21 @@ setup() {
     [ "$status" -eq 0 ]
 }
 
+@test "VHT_ENABLED=0 with HW_MODE=g passes (#486)" {
+    HW_MODE="g"
+    VHT_ENABLED="0"
+    run channel_validate_vht
+    [ "$status" -eq 0 ]
+}
+
+@test "VHT_ENABLED invalid value fails with option name (#486)" {
+    HW_MODE="a"
+    VHT_ENABLED="yes"
+    run channel_validate_vht
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Invalid VHT_ENABLED 'yes'. Must be 0 or 1."* ]]
+}
+
 # --- HE_ENABLED requires HW_MODE=a (mirrors VHT rules) ---
 
 @test "HE_ENABLED set with default HW_MODE fails" {
@@ -616,4 +631,19 @@ setup() {
     unset HE_ENABLED
     run channel_validate_he
     [ "$status" -eq 0 ]
+}
+
+@test "HE_ENABLED=0 with HW_MODE=g passes (#486)" {
+    HW_MODE="g"
+    HE_ENABLED="0"
+    run channel_validate_he
+    [ "$status" -eq 0 ]
+}
+
+@test "HE_ENABLED invalid value fails with option name (#486)" {
+    HW_MODE="a"
+    HE_ENABLED="yes"
+    run channel_validate_he
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Invalid HE_ENABLED 'yes'. Must be 0 or 1."* ]]
 }

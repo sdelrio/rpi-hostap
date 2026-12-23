@@ -69,6 +69,42 @@ CONF
     [[ "$output" == *"ap_isolate=1"* ]]
 }
 
+@test "hostapd_conf_emit omits disabled boolean flag lines for 0 (#486)" {
+    load_modules
+    export HW_MODE=a CHANNEL=36 HT_ENABLED=0 VHT_ENABLED=0 HE_ENABLED=0 \
+        HIDE_SSID=0 AP_ISOLATION=0
+    run hostapd_conf_emit
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"ieee80211n=1"* ]]
+    [[ "$output" != *"ieee80211ac=1"* ]]
+    [[ "$output" != *"ieee80211ax=1"* ]]
+    [[ "$output" != *"ssid_hidden="* ]]
+    [[ "$output" != *"ap_isolate="* ]]
+}
+
+@test "hostapd_conf_emit rejects invalid boolean flags (#486)" {
+    load_modules
+    export HT_ENABLED=yes VHT_ENABLED=yes HE_ENABLED=yes
+    run hostapd_conf_emit
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Invalid HT_ENABLED 'yes'. Must be 0 or 1."* ]]
+    [[ "$output" == *"Invalid VHT_ENABLED 'yes'. Must be 0 or 1."* ]]
+    [[ "$output" == *"Invalid HE_ENABLED 'yes'. Must be 0 or 1."* ]]
+}
+
+@test "hostapd_conf_emit rejects invalid HIDE_SSID and AP_ISOLATION (#486)" {
+    load_modules
+    export HIDE_SSID=yes
+    run hostapd_conf_emit
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Invalid HIDE_SSID 'yes'. Must be 0 or 1."* ]]
+
+    export HIDE_SSID=1 AP_ISOLATION=yes
+    run hostapd_conf_emit
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Invalid AP_ISOLATION 'yes'. Must be 0 or 1."* ]]
+}
+
 @test "hostapd_conf_emit emits ieee80211ax and he_capab when HE is enabled" {
     load_modules
     export HW_MODE=a CHANNEL=36 HE_ENABLED=1 HE_CAPAB="[MAX-MPDU-11454][SHORT-GI-80]"

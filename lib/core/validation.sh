@@ -148,3 +148,16 @@ validation_validate_sec_dns() {
 validation_validate_ssid() {
     validation_check_ssid "${SSID}"
 }
+
+# validation_validate_boolean checks that a boolean-style flag value is
+# unset/empty (disabled), 0 (disabled), or 1 (enabled) (#486).
+validation_validate_boolean() {
+    local name=${1:-} value=${2:-}
+    case "${value}" in
+        ""|0|1) return 0 ;;
+        *)
+            echo "[Error] Invalid ${name} '${value}'. Must be 0 or 1." >&2
+            return 1
+            ;;
+    esac
+}

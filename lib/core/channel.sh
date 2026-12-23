@@ -3,6 +3,8 @@
 
 # shellcheck source=lib/core/case.sh
 . "$(dirname "${BASH_SOURCE[0]}")/case.sh"
+# shellcheck source=lib/core/validation.sh
+. "$(dirname "${BASH_SOURCE[0]}")/validation.sh"
 
 # channel_validate reads HW_MODE, CHANNEL and COUNTRY_CODE from the
 # environment (defaults applied centrally by lib/core/env.sh, see issue
@@ -94,7 +96,8 @@ channel_validate() {
 # Reads VHT_ENABLED and HW_MODE from the environment.
 channel_validate_vht() {
     HW_MODE="$(case_to_lower "${HW_MODE:-}")"
-    if [ -n "${VHT_ENABLED:-}" ] && [ "${HW_MODE}" != "a" ] ; then
+    validation_validate_boolean VHT_ENABLED "${VHT_ENABLED:-}" || return 1
+    if [ "${VHT_ENABLED:-}" = "1" ] && [ "${HW_MODE}" != "a" ] ; then
         echo "[Error] VHT_ENABLED requires HW_MODE=a (5 GHz)." >&2
         return 1
     fi
@@ -105,7 +108,8 @@ channel_validate_vht() {
 # Reads HE_ENABLED and HW_MODE from the environment.
 channel_validate_he() {
     HW_MODE="$(case_to_lower "${HW_MODE:-}")"
-    if [ -n "${HE_ENABLED:-}" ] && [ "${HW_MODE}" != "a" ] ; then
+    validation_validate_boolean HE_ENABLED "${HE_ENABLED:-}" || return 1
+    if [ "${HE_ENABLED:-}" = "1" ] && [ "${HW_MODE}" != "a" ] ; then
         echo "[Error] HE_ENABLED requires HW_MODE=a (5 GHz)." >&2
         return 1
     fi
