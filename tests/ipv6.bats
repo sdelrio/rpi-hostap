@@ -68,9 +68,38 @@ setup() {
         if [ "$1" = "-D" ] ; then echo "delete $*" >> "${log}"; fi
         return 0
     }
+    _IPV6_RULES_APPLIED=1
     ipv6_remove_rules
     [ "$(grep -c delete "${log}")" -eq 2 ]
     [[ "$(cat "${log}")" == *"-i wlan0 -j ACCEPT"* ]]
+}
+
+@test "ipv6_remove_rules is a no-op when ipv6_apply_rules never ran (#484)" {
+    local log="${BATS_TEST_TMPDIR}/ip6tables-noop.log"
+    rm -f "${log}"
+    local output
+    output=$(bash -c '
+        ip6tables() { echo "ip6tables $*" >> "'"${log}"'"; }
+        . "'"${REPO_ROOT}"'/lib/sys/ipv6.sh"
+        INTERFACE="wlan0" OUTGOINGS=""
+        ipv6_remove_rules
+    ' 2>&1)
+    [ ! -s "${log}" ]
+    [[ "${output}" != *"Removing ip6tables rules"* ]]
+}
+
+@test "ipv6_teardown is a no-op when IPV6 enabled but rules never applied (#484)" {
+    local log="${BATS_TEST_TMPDIR}/ip6tables-teardown-noop.log"
+    rm -f "${log}"
+    local output
+    output=$(bash -c '
+        ip6tables() { echo "ip6tables $*" >> "'"${log}"'"; }
+        . "'"${REPO_ROOT}"'/lib/sys/ipv6.sh"
+        INTERFACE="wlan0" OUTGOINGS="" IPV6=1
+        ipv6_teardown
+    ' 2>&1)
+    [ ! -s "${log}" ]
+    [[ "${output}" != *"Removing ip6tables rules"* ]]
 }
 
 @test "ipv6_remove_rules works standalone with OUTGOINGS (no nat.sh loaded)" {
@@ -80,7 +109,9 @@ setup() {
     run bash -c '
         ip6tables() { case "$*" in *"-D "*) echo "$*" >> "${LOG}" ;; esac ; }
         . "'"${REPO_ROOT}"'/lib/sys/ipv6.sh"
-        INTERFACE="wlan0" OUTGOINGS="eth0,eth1" ipv6_remove_rules
+        INTERFACE="wlan0" OUTGOINGS="eth0,eth1"
+        _IPV6_RULES_APPLIED=1
+        ipv6_remove_rules
     '
     [ "$status" -eq 0 ]
     grep -q -- "-D FORWARD -i wlan0 -o eth0 -j ACCEPT" "${log}"

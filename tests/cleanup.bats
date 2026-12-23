@@ -41,6 +41,9 @@ AP_ADDR="${AP_ADDR:-192.168.254.1}"
 SUBNET="$SUBNET"
 OUTGOINGS="$OUTGOINGS"
 IPV6="${IPV6:-0}"
+_NAT_RULES_APPLIED=1
+_IPV6_RULES_APPLIED=1
+_INTERFACE_SETUP_ACTIVE=1
 cleanup
 "
     cat "$mock_log"
@@ -119,6 +122,7 @@ handle_signal
 
 @test "cleanup prints iptables removal message" {
     load_cleanup
+    _NAT_RULES_APPLIED=1
     run cleanup
     [[ "$output" == *"Removing iptables rules..."* ]]
 }
@@ -169,6 +173,7 @@ handle_signal
     INTERFACE="wlan0"
     AP_ADDR="192.168.254.1"
     DHCP_PREFIX=""
+    _INTERFACE_SETUP_ACTIVE=1
     local log
     log=$(mktemp)
     ip() { echo "ip $@" >> "$log"; }
@@ -189,4 +194,50 @@ handle_signal
     load_cleanup
     run cleanup
     [ "$status" -eq 0 ]
+}
+
+@test "cleanup before any setup performs no host-state mutations (#484)" {
+    local log="${BATS_TEST_TMPDIR}/noop.log"
+    rm -f "${log}"
+    REPO_ROOT="${BATS_TEST_DIRNAME}/.." LOG="${log}" \
+    run bash -c '
+        . "${REPO_ROOT}/lib/core/lifecycle.sh"
+        . "${REPO_ROOT}/lib/sys/nat.sh"
+        . "${REPO_ROOT}/lib/sys/interface.sh"
+        . "${REPO_ROOT}/lib/sys/ipv6.sh"
+        eval "$(sed -n "/^cleanup()/,/^}/p" "${REPO_ROOT}/wlanstart.sh")"
+        export INTERFACE=wlan0 AP_ADDR=192.168.254.1 SUBNET=192.168.254.0 OUTGOINGS= IPV6=1
+        iptables() { echo "iptables $*" >> "${LOG}"; }
+        ip6tables() { echo "ip6tables $*" >> "${LOG}"; }
+        ip() { echo "ip $*" >> "${LOG}"; }
+        cleanup
+    '
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Shutting down..."* ]]
+    [[ "$output" != *"Removing iptables rules"* ]]
+    [[ "$output" != *"Removing ip6tables rules"* ]]
+    [[ "$output" != *"Removing 192.168.254.1"* ]]
+    [ ! -s "${log}" ]
+}
+
+@test "cleanup only reverts modules whose setup started (#484)" {
+    local log="${BATS_TEST_TMPDIR}/partial-state.log"
+    rm -f "${log}"
+    REPO_ROOT="${BATS_TEST_DIRNAME}/.." LOG="${log}" \
+    run bash -c '
+        . "${REPO_ROOT}/lib/core/lifecycle.sh"
+        . "${REPO_ROOT}/lib/sys/nat.sh"
+        . "${REPO_ROOT}/lib/sys/interface.sh"
+        . "${REPO_ROOT}/lib/sys/ipv6.sh"
+        export INTERFACE=wlan0 AP_ADDR=192.168.254.1 SUBNET=192.168.254.0 OUTGOINGS= IPV6=1
+        _NAT_RULES_APPLIED=1
+        iptables() { echo "iptables $*" >> "${LOG}"; }
+        ip6tables() { echo "ip6tables $*" >> "${LOG}"; }
+        ip() { echo "ip $*" >> "${LOG}"; }
+        lifecycle_run_teardown
+    '
+    [ "$status" -eq 0 ]
+    grep -q -- "iptables -t nat -D POSTROUTING" "${log}"
+    ! grep -q '^ip6tables ' "${log}"
+    ! grep -q '^ip ' "${log}"
 }

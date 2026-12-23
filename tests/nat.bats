@@ -94,12 +94,28 @@ setup() {
     run bash -c '
         iptables() { case "$*" in *"-D "*) echo "$*" >> "${LOG}" ;; esac ; }
         . "${REPO_ROOT}/lib/sys/nat.sh"
+        _NAT_RULES_APPLIED=1
         nat_remove_rules
     '
     [ "$status" -eq 0 ]
     grep -q -- "-t nat -D POSTROUTING -s 192.168.254.0/24 -j MASQUERADE" "${log}"
     grep -q -- "-D FORWARD -i wlan0 -j ACCEPT" "${log}"
     rm -f "${log}"
+}
+
+@test "nat_remove_rules is a no-op when nat_apply_rules never ran (#484)" {
+    local log="${BATS_TEST_TMPDIR}/nat-noop.log"
+    rm -f "${log}"
+    OUTGOINGS="" INTERFACE="wlan0" SUBNET="192.168.254.0" \
+    REPO_ROOT="$REPO_ROOT" LOG="${log}" \
+    run bash -c '
+        iptables() { echo "iptables $*" >> "${LOG}"; }
+        . "${REPO_ROOT}/lib/sys/nat.sh"
+        nat_remove_rules
+    '
+    [ "$status" -eq 0 ]
+    [ ! -s "${log}" ]
+    [[ "${output}" != *"Removing iptables rules"* ]]
 }
 
 @test "nat_apply_rules uses DHCP_PREFIX when set" {
@@ -118,6 +134,7 @@ setup() {
     run bash -c '
         iptables() { case "$*" in *"-D "*) echo "$*" >> "${LOG}" ;; esac ; }
         . "${REPO_ROOT}/lib/sys/nat.sh"
+        _NAT_RULES_APPLIED=1
         nat_remove_rules
     '
     [ "$status" -eq 0 ]
@@ -187,6 +204,23 @@ setup() {
     run bash -c ". '${REPO_ROOT}/lib/sys/nat.sh'; SYSCTL_BASE='${dir}' nat_set_sysctls ip_dynaddr 2>&1"
     [ "$status" -eq 0 ]
     [[ "${output}" == *"[Warning] Cannot set ip_dynaddr"* ]]
+}
+
+@test "nat_apply_rules validation failure leaves teardown as a no-op (#484)" {
+    local log="${BATS_TEST_TMPDIR}/nat-validation-fail.log"
+    rm -f "${log}"
+    OUTGOINGS="doesnotexist0" INTERFACE="wlan0" SUBNET="192.168.254.0" \
+    REPO_ROOT="$REPO_ROOT" LOG="${log}" \
+    run bash -c '
+        iptables() { echo "iptables $*" >> "${LOG}"; }
+        ip() { return 1; }
+        . "${REPO_ROOT}/lib/sys/nat.sh"
+        IP_BASE=ip
+        nat_apply_rules || true
+        nat_remove_rules
+    '
+    [ "$status" -eq 0 ]
+    [ ! -s "${log}" ]
 }
 
 @test "nat_apply_rules returns non-zero when iptables fails (issue #279)" {

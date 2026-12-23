@@ -17,14 +17,15 @@ extract_functions() {
     [ "$(type -t check_interrupted)" = "function" ]
 }
 
-@test "check_interrupted exits 0 and runs cleanup when _SIGNALED=1" {
+@test "check_interrupted exits 0 and runs cleanup without host-state mutations when _SIGNALED=1" {
     local mock_log
     mock_log=$(mktemp)
     run bash -c "
 $(extract_functions)
 iptables() { echo \"iptables \$@\" >> '${mock_log}'; }
+ip6tables() { echo \"ip6tables \$@\" >> '${mock_log}'; }
 ip() { echo \"ip \$@\" >> '${mock_log}'; }
-export INTERFACE=wlan0 SUBNET=192.168.254.0 OUTGOINGS=
+export INTERFACE=wlan0 SUBNET=192.168.254.0 OUTGOINGS= IPV6=1
 _SIGNALED=1
 check_interrupted
 echo REACHED_AFTER_CHECK
@@ -32,7 +33,12 @@ echo REACHED_AFTER_CHECK
     [ "$status" -eq 0 ]
     [[ "$output" == *"Shutting down..."* ]]
     [[ "$output" == *"[Info] Shutdown requested during startup."* ]]
-    grep -q 'iptables -t nat -D POSTROUTING' "${mock_log}"
+    [[ "$output" != *"Removing iptables rules"* ]]
+    [[ "$output" != *"Removing ip6tables rules"* ]]
+    [[ "$output" != *"Removing 192.168.254.1"* ]]
+    [ ! -s "${mock_log}" ]
+    ! grep -q 'ip addr del' "${mock_log}"
+    ! grep -q 'ip link set .* down' "${mock_log}"
     [[ "$output" != *"REACHED_AFTER_CHECK"* ]]
     rm -f "${mock_log}"
 }
