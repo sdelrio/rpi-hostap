@@ -309,6 +309,35 @@ EOF
     grep -qx -- "iptables -t nat -A POSTROUTING -s 192.168.254.16/28 -j MASQUERADE" "${events}"
 }
 
+@test "parent-shell /16 DHCP_RANGE applies /16 to interface address and NAT (#487)" {
+    local scenario="${BATS_TEST_TMPDIR}/normal-16.sh"
+    local events="${BATS_TEST_TMPDIR}/normal-16.log"
+    rm -f "${events}"
+    cat > "${scenario}" <<EOF
+. "${REPO_ROOT}/lib/core/env.sh"
+. "${REPO_ROOT}/lib/core/dhcp.sh"
+. "${REPO_ROOT}/lib/sys/interface.sh"
+. "${REPO_ROOT}/lib/sys/nat.sh"
+export INTERFACE=wlan0 SUBNET=192.168.0.0 AP_ADDR=192.168.254.1
+export PRI_DNS=8.8.8.8 SEC_DNS=8.8.4.4 COUNTRY_CODE=EU
+export DHCP_RANGE="192.168.100.50,192.168.200.150,255.255.0.0,12h"
+export OUTGOINGS=""
+env_resolve_config_env
+ip() { echo "ip \$*" >> "${events}"; }
+iptables() { echo "iptables \$*" >> "${events}"; }
+dhcp_validate || exit 1
+interface_setup
+nat_apply_rules
+echo "prefix=\${DHCP_PREFIX}"
+EOF
+
+    run bash "${scenario}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"prefix=16"* ]]
+    grep -qx -- "ip addr add 192.168.254.1/16 dev wlan0" "${events}"
+    grep -qx -- "iptables -t nat -A POSTROUTING -s 192.168.0.0/16 -j MASQUERADE" "${events}"
+}
+
 @test "dhcp_derive_prefix covers default /24, explicit /24, /16, and /28 masks (#483)" {
     # shellcheck disable=SC2016
     run bash -c '
