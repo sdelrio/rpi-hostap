@@ -254,13 +254,12 @@ check_interrupted
 # state is applied; protective once hooks mutate state).
 lifecycle_run_phase pre_setup || { cleanup ; exit 1 ; }
 
-if ! interface_setup ; then
-    exit 1
-fi
+interface_setup || { cleanup ; exit 1 ; }
 check_interrupted
 
-# Optional transmit power cap (TX_POWER); fatal on failure (#236)
-radio_apply_tx_power || exit 1
+# Optional transmit power cap (TX_POWER); fatal on failure (#236).
+# Run cleanup on failure so interface state from setup is reverted (#482).
+radio_apply_tx_power || { cleanup ; exit 1 ; }
 check_interrupted
 
 # NAT settings
@@ -287,7 +286,8 @@ echo "Configuring DHCP server .."
 
 # Always regenerate dnsmasq.conf so env var changes apply between runs.
 # Generated atomically so a failure leaves the old config intact (#157).
-atomic_write_config dnsmasq_conf_emit "/etc/dnsmasq.conf" || exit 1
+# Run cleanup on failure so interface/NAT/IPv6 state is torn down (#482).
+atomic_write_config dnsmasq_conf_emit "/etc/dnsmasq.conf" || { cleanup ; exit 1 ; }
 
 echo "Starting dnsmasq and hostapd via multirun ..."
 check_interrupted
