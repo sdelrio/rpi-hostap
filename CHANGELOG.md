@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.1.0](https://github.com/sdelrio/rpi-hostap/compare/v1.0.0...v1.1.0) (2026-12-23)
+
+
+### ✨ Features
+
+* **check:** add JSON output to --check ([#488](https://github.com/sdelrio/rpi-hostap/issues/488)) ([#495](https://github.com/sdelrio/rpi-hostap/issues/495)) ([9506149](https://github.com/sdelrio/rpi-hostap/commit/95061496a8203aa0ee708b3118afb3acab5eed15))
+
+
+### 🩹 Fixes
+
+* **ci:** authenticate bats-action GitHub API requests ([#480](https://github.com/sdelrio/rpi-hostap/issues/480)) ([6e36907](https://github.com/sdelrio/rpi-hostap/commit/6e36907bc3170cbd6fc6e16ee2d3bb3682185bf3))
+* **ci:** auto-refresh apk pins and bump alpine to 3.25.0 ([#475](https://github.com/sdelrio/rpi-hostap/issues/475)) ([33e0c16](https://github.com/sdelrio/rpi-hostap/commit/33e0c16aaa71bb134262980ceffdb0ce4b90a4fb))
+* **ci:** build docs content in CI and allow relative links ([#469](https://github.com/sdelrio/rpi-hostap/issues/469)) ([966a6f2](https://github.com/sdelrio/rpi-hostap/commit/966a6f2c00f7b3a5515f2ee0b3b7b9c69b0cc90c))
+* **ci:** detect stale apk pins and bump openssl ([#468](https://github.com/sdelrio/rpi-hostap/issues/468)) ([b1ec236](https://github.com/sdelrio/rpi-hostap/commit/b1ec2366d0205adc76e961d3a4643720eb68d7f9))
+* **ci:** drop unsupported cooldown keys for actions and docker ([94a0690](https://github.com/sdelrio/rpi-hostap/commit/94a0690410f1b1c46e8c3a5a302037631f5610d8))
+* **config:** validate and normalize boolean feature flags ([#486](https://github.com/sdelrio/rpi-hostap/issues/486)) ([#493](https://github.com/sdelrio/rpi-hostap/issues/493)) ([0edf3d8](https://github.com/sdelrio/rpi-hostap/commit/0edf3d8768841b5ed843e32ebdd262f1cbd67aa3))
+* **dhcp:** preserve DHCP_PREFIX in parent shell ([#483](https://github.com/sdelrio/rpi-hostap/issues/483)) ([#490](https://github.com/sdelrio/rpi-hostap/issues/490)) ([e17215f](https://github.com/sdelrio/rpi-hostap/commit/e17215f58f91678c0d415eb18330f377f40a37be))
+* **startup:** run cleanup on post-mutation startup failures ([#482](https://github.com/sdelrio/rpi-hostap/issues/482)) ([#489](https://github.com/sdelrio/rpi-hostap/issues/489)) ([515ccd2](https://github.com/sdelrio/rpi-hostap/commit/515ccd2e3a17ad522a6c18cd5cf8bdbcb6b57626))
+* **teardown:** skip teardown for setup that never started ([#484](https://github.com/sdelrio/rpi-hostap/issues/484)) ([#491](https://github.com/sdelrio/rpi-hostap/issues/491)) ([4a4e470](https://github.com/sdelrio/rpi-hostap/commit/4a4e470ecb0940d5f802e784989683e2fd3cf294))
+
+
+### ♻️ Code Refactoring
+
+* **validation:** unify startup and --validate validators ([#485](https://github.com/sdelrio/rpi-hostap/issues/485)) ([#492](https://github.com/sdelrio/rpi-hostap/issues/492)) ([b02cc46](https://github.com/sdelrio/rpi-hostap/commit/b02cc464bd87f6570613f6b753e3d266f8b5ebaf))
+
 ## [1.1.0](https://github.com/sdelrio/rpi-hostap/compare/v1.0.0...v1.1.0) (2026-09-07)
 
 
