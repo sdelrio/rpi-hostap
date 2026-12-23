@@ -17,8 +17,10 @@
 #     historical hardcoded cleanup() sequence.
 #
 # lifecycle_run_phase iterates a phase array in order and stops on the
-# first failing hook, returning non-zero. Teardown runs exactly once per
-# process thanks to _TEARDOWN_DONE, even when a signal arrives mid-setup.
+# first failing hook, returning non-zero. lifecycle_run_phase_collect runs
+# every hook and counts failures for collect-all validation. Teardown runs
+# exactly once per process thanks to _TEARDOWN_DONE, even when a signal
+# arrives mid-setup.
 #
 # Written for maximum bash portability (no ${var^^}, no namerefs, no
 # declare: plain assignments keep the phase arrays global even when this
@@ -32,6 +34,8 @@ PHASE_POST_SETUP=()
 PHASE_TEARDOWN=()
 
 _TEARDOWN_DONE=0
+# Set by lifecycle_run_phase_collect to the number of failed hooks (#485).
+_LIFECYCLE_PHASE_FAILURES=0
 
 # shellcheck source=lib/core/case.sh
 . "$(dirname "${BASH_SOURCE[0]}")/case.sh"
@@ -60,6 +64,21 @@ lifecycle_run_phase() {
     eval "for hook in \${PHASE_${up}[@]+\"\${PHASE_${up}[@]}\"} ; do
         \"\${hook}\" || return 1
     done"
+}
+
+# lifecycle_run_phase executes every hook in the named phase, in registration
+# order, continuing past failures. It stores the number of failed hooks in
+# _LIFECYCLE_PHASE_FAILURES and returns non-zero when any hook failed.
+lifecycle_run_phase_collect() {
+    local phase="$1" up failed=0
+    up=$(_lifecycle_upper_phase "${phase}")
+    # shellcheck disable=SC2034,SC2317  # hook is assigned/read via eval below
+    local hook
+    eval "for hook in \${PHASE_${up}[@]+\"\${PHASE_${up}[@]}\"} ; do
+        \"\${hook}\" || failed=\$((failed + 1))
+    done"
+    _LIFECYCLE_PHASE_FAILURES=${failed}
+    [ "${failed}" -eq 0 ]
 }
 
 # lifecycle_run_teardown executes the teardown phase exactly once, no

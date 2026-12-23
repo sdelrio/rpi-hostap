@@ -10,7 +10,7 @@ docker run --rm \
   sdelrio/rpi-hostap:latest --validate
 ```
 
-It applies the same environment defaults as a normal start, runs every validator (channel/regulatory, passphrase, MAC filter, DHCP range, IPv4 addresses) and, on success, prints the generated `hostapd.conf` and `dnsmasq.conf` to stdout. It performs no system mutations: no interface changes, sysctls, iptables rules or daemons.
+It applies the same environment defaults as a normal start, runs the shared validator list (interface presence, channel/regulatory, IPv4 addresses, passphrase, SSID, MAC filter, TX power, WPA/PMF, `MAX_STATIONS`, DHCP range) and, on success, prints the generated `hostapd.conf` and `dnsmasq.conf` to stdout. It performs no system mutations: no interface changes, sysctls, iptables rules or daemons.
 
 On invalid configuration it exits non-zero and lists all validation errors (not just the first). This is covered in CI by the bats suite (`tests/validate_mode.bats`).
 

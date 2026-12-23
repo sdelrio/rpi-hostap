@@ -112,11 +112,10 @@ channel_validate_he() {
     return 0
 }
 
-# Strict variant used by validation mode: unknown HW_MODE is an error.
+# Strict variant used by the shared validation phase (#485): unknown
+# HW_MODE is an error in both normal startup and --validate mode.
 channel_validate_strict() {
-    if ! channel_validate ; then
-        return 1
-    fi
+    HW_MODE="$(case_to_lower "${HW_MODE:-}")"
     case "${HW_MODE}" in
         a|b|g) ;;
         *)
@@ -124,5 +123,5 @@ channel_validate_strict() {
             return 1
             ;;
     esac
-    return 0
+    channel_validate
 }

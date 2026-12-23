@@ -296,7 +296,7 @@ export OUTGOINGS=""
 env_resolve_config_env
 ip() { echo "ip \$*" >> "${events}"; }
 iptables() { echo "iptables \$*" >> "${events}"; }
-$(sed -n '/^DHCP_RANGE_COMPUTED=/,/^export DHCP_PREFIX$/p' "${script}")
+dhcp_validate || exit 1
 interface_setup
 nat_apply_rules
 echo "prefix=\${DHCP_PREFIX}"

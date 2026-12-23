@@ -111,6 +111,47 @@ run_validate() {
     [[ "$output" == *"error(s)"* ]]
 }
 
+@test "--validate collects WPA/PMF, MAX_STATIONS, and DHCP errors alongside early failures (#485)" {
+    run run_validate INTERFACE="" CHANNEL=99 COUNTRY_CODE=US \
+        WPA_PASSPHRASE=short SSID=x WPA_VERSION=3 PMF=0 \
+        MAX_STATIONS=abc DHCP_RANGE=oops
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"An interface must be specified."* ]]
+    [[ "$output" == *"Channel 99 not allowed"* ]]
+    [[ "$output" == *"Invalid WPA_PASSPHRASE"* ]]
+    [[ "$output" == *"PMF=0 (disabled) is incompatible with WPA_VERSION=3"* ]]
+    [[ "$output" == *"Invalid MAX_STATIONS 'abc'"* ]]
+    [[ "$output" == *"Invalid DHCP_RANGE format"* ]]
+    [[ "$output" != *"Invalid WPA configuration."* ]]
+    [[ "$output" != *"=== /etc/hostapd.conf ==="* ]]
+}
+
+@test "--validate collects invalid WPA_VERSION and PMF failures together (#485)" {
+    run run_validate INTERFACE=wlan0 SSID=x WPA_PASSPHRASE=supersecret \
+        WPA_VERSION=1 PMF=3
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Invalid WPA_VERSION '1'"* ]]
+    [[ "$output" == *"Invalid PMF '3'"* ]]
+    [[ "$output" != *"Invalid WPA configuration."* ]]
+}
+
+@test "unknown HW_MODE fails consistently in --validate and normal startup (#485)" {
+    run run_validate INTERFACE=wlan0 HW_MODE=gn CHANNEL=1 SSID=x WPA_PASSPHRASE=supersecret
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Unknown hw_mode='gn'"* ]]
+    [[ "$output" != *"=== /etc/hostapd.conf ==="* ]]
+
+    local stubdir="${BATS_TEST_TMPDIR}/hwmode-stubs"
+    mkdir -p "${stubdir}"
+    printf '#!/bin/bash\nexit 0\n' > "${stubdir}/iptables"
+    chmod +x "${stubdir}/iptables"
+    run env -i PATH="${PATH}" HOME="${HOME}" IPTABLES_BASE="${stubdir}/iptables" \
+        INTERFACE=wlan0 HW_MODE=gn CHANNEL=1 SSID=x WPA_PASSPHRASE=supersecret \
+        "${SCRIPT}"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Unknown hw_mode='gn'"* ]]
+}
+
 @test "--validate rejects MAC_FILTER without MAC_ACL_FILE" {
     run run_validate INTERFACE=wlan0 MAC_FILTER=1 SSID=x WPA_PASSPHRASE=supersecret
     [ "$status" -ne 0 ]

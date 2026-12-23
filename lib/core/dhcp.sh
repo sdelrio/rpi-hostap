@@ -87,6 +87,18 @@ dhcp_derive_prefix() {
     validation_netmask_to_prefix "${netmask}"
 }
 
+# dhcp_validate validates DHCP_RANGE/DHCP_LEASE and resolves the computed
+# range and netmask-derived prefix in the parent shell for config emission,
+# interface setup, NAT rules, and --check (#483, #485).
+dhcp_validate() {
+    local computed
+    computed=$(dhcp_compute_range) || return 1
+    DHCP_RANGE_COMPUTED=${computed}
+    export DHCP_RANGE_COMPUTED
+    DHCP_PREFIX=$(dhcp_derive_prefix) || return 1
+    export DHCP_PREFIX
+}
+
 dhcp_compute_range() {
     # DHCP_LEASE default is applied centrally by lib/core/env.sh (#237)
     if [ ! "${DHCP_LEASE}" ] || ! dhcp_validate_lease_time "${DHCP_LEASE}" ; then

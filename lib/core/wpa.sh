@@ -10,9 +10,41 @@
 # (2 for WPA3-only, 1 for transition mode, nothing for WPA2). An explicit
 # PMF value overrides the derived default, except that PMF=0 is rejected
 # as incompatible with WPA_VERSION=3 (WPA3-SAE mandates PMF).
+# wpa_validate_version and wpa_validate_pmf are the shared validators used
+# by the lifecycle validation phase and config emission (#485).
+wpa_validate_version() {
+    case "${WPA_VERSION}" in
+        2|3|mixed) return 0 ;;
+        *)
+            echo "[Error] Invalid WPA_VERSION '${WPA_VERSION}'. Must be 2 (WPA2-PSK), 3 (WPA3-SAE) or mixed (transition)." >&2
+            return 1
+            ;;
+    esac
+}
+
+wpa_validate_pmf() {
+    [ -n "${PMF+x}" ] || return 0
+    case "${PMF}" in
+        0)
+            if [ "${WPA_VERSION}" = "3" ] ; then
+                echo "[Error] PMF=0 (disabled) is incompatible with WPA_VERSION=3: WPA3-SAE requires Protected Management Frames." >&2
+                return 1
+            fi
+            ;;
+        1|2) ;;
+        *)
+            echo "[Error] Invalid PMF '${PMF}'. Must be 0 (disabled), 1 (optional) or 2 (required)." >&2
+            return 1
+            ;;
+    esac
+    return 0
+}
+
 wpa_compute_conf() {
     # Defaults (WPA_VERSION, HW_MODE, WPA_PASSPHRASE) are applied
     # centrally by lib/core/env.sh (issue #237).
+    wpa_validate_version || return 1
+    wpa_validate_pmf || return 1
     _PMF=""
     case "${WPA_VERSION}" in
         2)
@@ -41,26 +73,12 @@ rsn_pairwise=CCMP"
 ${_WPA_PAIRWISE}"
             fi
             ;;
-        *)
-            echo "[Error] Invalid WPA_VERSION '${WPA_VERSION}'. Must be 2 (WPA2-PSK), 3 (WPA3-SAE) or mixed (transition)." >&2
-            return 1
-            ;;
     esac
     if [ -n "${PMF+x}" ] ; then
         case "${PMF}" in
-            0)
-                if [ "${WPA_VERSION}" = "3" ] ; then
-                    echo "[Error] PMF=0 (disabled) is incompatible with WPA_VERSION=3: WPA3-SAE requires Protected Management Frames." >&2
-                    return 1
-                fi
-                _PMF="ieee80211w=0"
-                ;;
+            0) _PMF="ieee80211w=0" ;;
             1) _PMF="ieee80211w=1" ;;
             2) _PMF="ieee80211w=2" ;;
-            *)
-                echo "[Error] Invalid PMF '${PMF}'. Must be 0 (disabled), 1 (optional) or 2 (required)." >&2
-                return 1
-                ;;
         esac
     fi
     _PMF_LINE=""

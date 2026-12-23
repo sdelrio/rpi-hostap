@@ -93,12 +93,6 @@ if [ "${VALIDATE_ONLY}" != "1" ] && [ "${CHECK_ONLY}" != "1" ] ; then
         echo "[Error] Not running in privileged mode (cannot access iptables)." >&2
         exit 1
     fi
-
-    # Check environment variables
-    if [ ! "${INTERFACE}" ] ; then
-        echo "[Error] An interface must be specified."
-        exit 1
-    fi
 fi
 
 # Apply all environment defaults in one place (issue #237).
@@ -120,48 +114,57 @@ require_module channel validation warnings passphrase stations \
 # generated configs into validation mode and atomic writes below.
 require_module hostapd_conf dnsmasq_conf
 
-# Dry-run validation mode: run every validator, collecting all failures
-# instead of stopping at the first one. On success print the generated
-# config files to stdout; on failure exit non-zero listing the errors
-# (validators already report them on stderr).
+# Shared ordered validator list for normal startup and --validate (#485).
+# Normal startup runs this phase fail-fast; --validate runs every validator
+# and collects all failures so the two modes cannot drift.
+lifecycle_register validate validation_validate_interface
+lifecycle_register validate channel_validate_strict
+lifecycle_register validate channel_validate_vht
+lifecycle_register validate channel_validate_he
+lifecycle_register validate validation_validate_subnet
+lifecycle_register validate validation_validate_ap_addr
+lifecycle_register validate validation_validate_pri_dns
+lifecycle_register validate validation_validate_sec_dns
+lifecycle_register validate passphrase_validate
+lifecycle_register validate validation_validate_ssid
+lifecycle_register validate mac_filter_validate
+lifecycle_register validate radio_validate_tx_power
+lifecycle_register validate wpa_validate_version
+lifecycle_register validate wpa_validate_pmf
+lifecycle_register validate stations_validate_max_stations
+lifecycle_register validate dhcp_validate
+
+# Dry-run validation mode: run the shared validator phase collecting all
+# failures. On success print the generated config files to stdout; on failure
+# exit non-zero listing the errors (validators already report them on stderr).
 run_validation_mode() {
     local errors=0
 
-    if [ ! "${INTERFACE:-}" ] ; then
-        echo "[Error] An interface must be specified." >&2
-        errors=$((errors + 1))
-    fi
-
-    channel_validate_strict || errors=$((errors + 1))
-    channel_validate_vht || errors=$((errors + 1))
-    channel_validate_he || errors=$((errors + 1))
-
-    validation_check_ipv4_param SUBNET "${SUBNET}" || errors=$((errors + 1))
-    validation_check_ipv4_param AP_ADDR "${AP_ADDR}" || errors=$((errors + 1))
-    validation_check_ipv4_param PRI_DNS "${PRI_DNS}" || errors=$((errors + 1))
-    validation_check_ipv4_param SEC_DNS "${SEC_DNS}" || errors=$((errors + 1))
-
     warnings_emit_credential_warnings >&2 || true
-    passphrase_validate || errors=$((errors + 1))
-    validation_check_ssid "${SSID}" || errors=$((errors + 1))
-    mac_filter_validate || errors=$((errors + 1))
-    radio_validate_tx_power || errors=$((errors + 1))
-
+    if ! lifecycle_run_phase_collect validate ; then
+        errors=${_LIFECYCLE_PHASE_FAILURES}
+    fi
     if [ "${errors}" -ne 0 ] ; then
         echo "[Error] Validation failed with ${errors} error(s)." >&2
         return 1
     fi
 
-    # Config generation doubles as DHCP range / WPA config validation.
+    # Config emission is a final safety net; all config-affecting settings
+    # were validated by the shared phase above. Run both emitters so an
+    # unexpected failure in one does not hide the other (#485).
     local hostapd dnsmasq
     hostapd=$(hostapd_conf_emit) || {
-        echo "[Error] Invalid WPA configuration." >&2
-        return 1
+        echo "[Error] Failed to generate hostapd.conf." >&2
+        errors=$((errors + 1))
     }
     dnsmasq=$(dnsmasq_conf_emit) || {
-        echo "[Error] Invalid DHCP_RANGE." >&2
-        return 1
+        echo "[Error] Failed to generate dnsmasq.conf." >&2
+        errors=$((errors + 1))
     }
+    if [ "${errors}" -ne 0 ] ; then
+        echo "[Error] Validation failed with ${errors} error(s)." >&2
+        return 1
+    fi
 
     echo "=== /etc/hostapd.conf ==="
     printf '%s\n' "${hostapd}"
@@ -207,51 +210,13 @@ if [ "${VALIDATE_ONLY}" = "1" ] ; then
     exit $?
 fi
 
-# Startup warnings for default credentials (normal mode only; validation
-# mode emits them above so they are not interleaved with stdout configs).
+# Startup warnings for default credentials.
 warnings_emit_credential_warnings
-if ! passphrase_validate ; then
-    exit 1
-fi
-if ! validation_check_ssid "${SSID}" ; then
-    exit 1
-fi
+
+# Run the shared validation phase fail-fast; --validate uses the same list
+# with collect-all semantics (#485).
+lifecycle_run_phase validate || exit 1
 check_interrupted
-
-if ! mac_filter_validate ; then
-    exit 1
-fi
-check_interrupted
-
-if ! channel_validate ; then
-    exit 1
-fi
-check_interrupted
-
-if ! channel_validate_vht ; then
-    exit 1
-fi
-if ! channel_validate_he ; then
-    exit 1
-fi
-if ! radio_validate_tx_power ; then
-    exit 1
-fi
-
-validation_check_ipv4_param SUBNET "${SUBNET}" || exit 1
-validation_check_ipv4_param AP_ADDR "${AP_ADDR}" || exit 1
-validation_check_ipv4_param PRI_DNS "${PRI_DNS}" || exit 1
-validation_check_ipv4_param SEC_DNS "${SEC_DNS}" || exit 1
-
-# Compute DHCP range early so the computed range (and its warnings) is
-# produced exactly once per startup; dnsmasq_conf_emit reuses it below (#224).
-DHCP_RANGE_COMPUTED=$(dhcp_compute_range) || exit 1
-export DHCP_RANGE_COMPUTED
-# dhcp_compute_range runs in a command-substitution subshell, so its
-# DHCP_PREFIX assignment cannot reach this shell. Derive and export the
-# netmask-based prefix here for interface_setup and nat_apply_rules (#483).
-DHCP_PREFIX=$(dhcp_derive_prefix) || exit 1
-export DHCP_PREFIX
 
 # Always regenerate hostapd.conf so env var changes apply between runs.
 # Generated atomically so a failure leaves the old config intact (#157).
