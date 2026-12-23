@@ -95,6 +95,9 @@ jobs:
           assert-install: false
           detik-install: false
           file-install: false
+          # Authenticate release downloads to avoid the unauthenticated
+          # GitHub API rate limit (HTTP 403) that breaks the test job.
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run Bats tests
         run: bats tests/
