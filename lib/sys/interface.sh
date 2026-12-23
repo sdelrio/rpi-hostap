@@ -7,12 +7,18 @@
 # that reference it have been removed.
 PHASE_TEARDOWN+=("interface_teardown")
 
+# Tracks whether interface_setup has begun mutating the interface (#484).
+# interface_teardown is a no-op unless setup actually brought the link up,
+# so an early signal before setup cannot down a shared host interface.
+_INTERFACE_SETUP_ACTIVE=0
+
 # interface_setup brings the AP interface up and assigns the AP address.
 interface_setup() {
     ip link set "${INTERFACE}" up || {
         echo "[Error] Failed to bring up interface ${INTERFACE}" >&2
         return 1
     }
+    _INTERFACE_SETUP_ACTIVE=1
     ip addr flush dev "${INTERFACE}" || {
         echo "[Error] Failed to flush addresses on ${INTERFACE}" >&2
         return 1
@@ -27,6 +33,9 @@ interface_setup() {
 # (a blanket `ip addr flush` would wipe unrelated host addresses when running
 # with --net host) and brings the link down.
 interface_teardown() {
+    if [ "${_INTERFACE_SETUP_ACTIVE:-0}" != "1" ] ; then
+        return 0
+    fi
     if [ -n "${INTERFACE}" ] ; then
         echo "Removing ${AP_ADDR}/${DHCP_PREFIX:-24} from interface ${INTERFACE}..."
         ip addr del "${AP_ADDR}/${DHCP_PREFIX:-24}" dev "${INTERFACE}" 2>/dev/null || true

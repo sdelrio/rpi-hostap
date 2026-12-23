@@ -35,11 +35,17 @@ nat_validate_outgoings() {
     done
 }
 
+# Tracks whether nat_apply_rules has begun mutating iptables (#484).
+# Set before the first rule mutation, but only after OUTGOINGS validation,
+# so partial rule application is cleaned up while validation failures are not.
+_NAT_RULES_APPLIED=0
+
 # nat_apply_rules adds iptables MASQUERADE/FORWARD rules for outgoing traffic.
 nat_apply_rules() {
     if [ "${OUTGOINGS}" ] ; then
         local int
         nat_validate_outgoings || return 1
+        _NAT_RULES_APPLIED=1
         for int in "${ints[@]}"
         do
             echo "Setting iptables for outgoing traffics on ${int}..."
@@ -54,6 +60,7 @@ nat_apply_rules() {
             iptables -A FORWARD -i "${INTERFACE}" -o "${int}" -j ACCEPT || return 1
         done
     else
+        _NAT_RULES_APPLIED=1
         echo "Setting iptables for outgoing traffics on all interfaces..."
 
         iptables -t nat -D POSTROUTING -s "${SUBNET}/${DHCP_PREFIX:-24}" -j MASQUERADE > /dev/null 2>&1 || true
@@ -98,8 +105,12 @@ nat_show_sysctls() {
 # (nat -> ipv6 -> interface), matching the historical cleanup() sequence.
 PHASE_TEARDOWN+=("nat_remove_rules")
 
-# nat_remove_rules deletes the rules added by nat_apply_rules.
+# nat_remove_rules deletes the rules added by nat_apply_rules. It is a no-op
+# when nat_apply_rules never applied or attempted any rules (#484).
 nat_remove_rules() {
+    if [ "${_NAT_RULES_APPLIED:-0}" != "1" ] ; then
+        return 0
+    fi
     echo "Removing iptables rules..."
 
     if [ "${OUTGOINGS}" ] ; then

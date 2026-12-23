@@ -21,6 +21,34 @@ LOG="${events}"
 EOF
 }
 
+@test "interface_setup failure at link up performs no teardown mutations" {
+    local scenario="${BATS_TEST_TMPDIR}/iface-link.sh"
+    local events="${BATS_TEST_TMPDIR}/iface-link.log"
+    rm -f "${events}"
+    write_preamble "${scenario}" "${events}"
+    cat >> "${scenario}" <<EOF
+ip() {
+    echo "ip \$*" >> "\${LOG}"
+    case "\$*" in
+        "link set wlan0 up") return 1 ;;
+    esac
+    return 0
+}
+iptables() { echo "iptables \$*" >> "\${LOG}"; }
+ip6tables() { echo "ip6tables \$*" >> "\${LOG}"; }
+$(grep -F 'interface_setup ||' "${SCRIPT}")
+EOF
+
+    run bash "${scenario}"
+    [ "$status" -ne 0 ]
+    [ "$(grep -c 'Shutting down...' <<<"${output}")" -eq 1 ]
+    grep -qx 'ip link set wlan0 up' "${events}"
+    ! grep -q '^ip addr del ' "${events}"
+    ! grep -q '^ip link set wlan0 down$' "${events}"
+    ! grep -q '^iptables ' "${events}"
+    ! grep -q '^ip6tables ' "${events}"
+}
+
 @test "interface_setup failure after addr flush runs cleanup and reverts interface" {
     local scenario="${BATS_TEST_TMPDIR}/iface-flush.sh"
     local events="${BATS_TEST_TMPDIR}/iface-flush.log"

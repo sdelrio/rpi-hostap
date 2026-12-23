@@ -37,12 +37,16 @@ ipv6_enable_forwarding() {
         || echo "[Warning] Cannot set net.ipv6.conf.all.forwarding" >&2
 }
 
+# Tracks whether ipv6_apply_rules has begun mutating ip6tables (#484).
+_IPV6_RULES_APPLIED=0
+
 # ipv6_apply_rules adds ip6tables FORWARD rules mirroring the IPv4 ones.
 # shellcheck disable=SC2154
 ipv6_apply_rules() {
     if [ "${OUTGOINGS}" ] ; then
         local int
         nat_validate_outgoings || return 1
+        _IPV6_RULES_APPLIED=1
         for int in "${ints[@]}" ; do
             ip6tables -D FORWARD -i "${int}" -o "${INTERFACE}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT > /dev/null 2>&1 || true
             ip6tables -A FORWARD -i "${int}" -o "${INTERFACE}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT || return 1
@@ -51,6 +55,7 @@ ipv6_apply_rules() {
             ip6tables -A FORWARD -i "${INTERFACE}" -o "${int}" -j ACCEPT || return 1
         done
     else
+        _IPV6_RULES_APPLIED=1
         ip6tables -D FORWARD -o "${INTERFACE}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT > /dev/null 2>&1 || true
         ip6tables -A FORWARD -o "${INTERFACE}" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT || return 1
 
@@ -60,11 +65,11 @@ ipv6_apply_rules() {
 }
 
 # ipv6_teardown removes the ip6tables rules, but only when IPv6 support
-# was actually enabled at startup. Registered as a teardown hook so the
-# IPV6 flag check lives next to the feature instead of in cleanup().
+# was actually enabled at startup and ipv6_apply_rules started applying rules.
+# Registered as a teardown hook so the IPV6 flag check lives next to the
+# feature instead of in cleanup().
 ipv6_teardown() {
     if [ "${IPV6:-0}" = "1" ] ; then
-        echo "Removing ip6tables rules..."
         ipv6_remove_rules
     fi
 }
@@ -74,7 +79,12 @@ ipv6_teardown() {
 PHASE_TEARDOWN+=("ipv6_teardown")
 
 # ipv6_remove_rules deletes the ip6tables rules added by ipv6_apply_rules.
+# It is a no-op when ipv6_apply_rules never applied or attempted any rules (#484).
 ipv6_remove_rules() {
+    if [ "${_IPV6_RULES_APPLIED:-0}" != "1" ] ; then
+        return 0
+    fi
+    echo "Removing ip6tables rules..."
     if [ "${OUTGOINGS}" ] ; then
         local int
         nat_parse_outgoings

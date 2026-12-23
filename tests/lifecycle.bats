@@ -159,6 +159,7 @@ eval "\$(sed -n '/^cleanup()/,/^}/p' "$(dirname "$BATS_TEST_FILENAME")/../wlanst
 export INTERFACE=wlan0 SUBNET=192.168.254.0 OUTGOINGS=
 iptables() { echo "iptables \$*" >> "${log}"; }
 ip() { : ; }
+_NAT_RULES_APPLIED=1
 failing_post_setup_hook() { return 9; }
 lifecycle_register post_setup failing_post_setup_hook
 $(grep -F 'lifecycle_run_phase post_setup ||' "$(dirname "$BATS_TEST_FILENAME")/../wlanstart.sh")
