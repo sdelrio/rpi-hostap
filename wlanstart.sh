@@ -185,6 +185,13 @@ run_check_mode() {
         return 1
     fi
     export DHCP_RANGE_COMPUTED
+    # Derive in the parent shell (not inside command substitution) so the
+    # audit labels use the same prefix as normal startup (#483).
+    if ! DHCP_PREFIX=$(dhcp_derive_prefix) ; then
+        echo "[Error] Invalid DHCP_RANGE." >&2
+        return 1
+    fi
+    export DHCP_PREFIX
 
     check_run_audit
 }
@@ -236,12 +243,15 @@ validation_check_ipv4_param AP_ADDR "${AP_ADDR}" || exit 1
 validation_check_ipv4_param PRI_DNS "${PRI_DNS}" || exit 1
 validation_check_ipv4_param SEC_DNS "${SEC_DNS}" || exit 1
 
-# Compute DHCP range early so the netmask-derived prefix (DHCP_PREFIX)
-# is available for interface_setup and nat_apply_rules, and so the
-# computed range (and its warnings) is produced exactly once per startup;
-# dnsmasq_conf_emit reuses it below (#224).
+# Compute DHCP range early so the computed range (and its warnings) is
+# produced exactly once per startup; dnsmasq_conf_emit reuses it below (#224).
 DHCP_RANGE_COMPUTED=$(dhcp_compute_range) || exit 1
 export DHCP_RANGE_COMPUTED
+# dhcp_compute_range runs in a command-substitution subshell, so its
+# DHCP_PREFIX assignment cannot reach this shell. Derive and export the
+# netmask-based prefix here for interface_setup and nat_apply_rules (#483).
+DHCP_PREFIX=$(dhcp_derive_prefix) || exit 1
+export DHCP_PREFIX
 
 # Always regenerate hostapd.conf so env var changes apply between runs.
 # Generated atomically so a failure leaves the old config intact (#157).

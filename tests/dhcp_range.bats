@@ -260,6 +260,78 @@ setup() {
     [ "${output}" = "16" ]
 }
 
+@test "parent-shell DHCP_PREFIX propagation works with command-substitution range computation (#483)" {
+    # shellcheck disable=SC2016
+    run bash -c '
+        . "'"${REPO_ROOT}"'/lib/core/env.sh"
+        . "'"${REPO_ROOT}"'/lib/core/dhcp.sh"
+        SUBNET="192.168.254.16" AP_ADDR="192.168.254.17" INTERFACE="wlan0"
+        PRI_DNS="8.8.8.8" SEC_DNS="8.8.4.4" COUNTRY_CODE=EU
+        env_resolve_config_env
+        DHCP_RANGE="192.168.254.20,192.168.254.30,255.255.255.240,12h"
+        DHCP_RANGE_COMPUTED=$(dhcp_compute_range) || exit 1
+        export DHCP_RANGE_COMPUTED
+        DHCP_PREFIX=$(dhcp_derive_prefix) || exit 1
+        export DHCP_PREFIX
+        echo "prefix=${DHCP_PREFIX}"
+    '
+    [ "$status" -eq 0 ]
+    [ "${lines[@]: -1}" = "prefix=28" ]
+}
+
+@test "normal startup /28 DHCP_RANGE applies /28 to interface address and NAT (#483)" {
+    local script="${REPO_ROOT}/wlanstart.sh"
+    local scenario="${BATS_TEST_TMPDIR}/normal-28.sh"
+    local events="${BATS_TEST_TMPDIR}/normal-28.log"
+    rm -f "${events}"
+    cat > "${scenario}" <<EOF
+. "${REPO_ROOT}/lib/core/env.sh"
+. "${REPO_ROOT}/lib/core/dhcp.sh"
+. "${REPO_ROOT}/lib/sys/interface.sh"
+. "${REPO_ROOT}/lib/sys/nat.sh"
+export INTERFACE=wlan0 SUBNET=192.168.254.16 AP_ADDR=192.168.254.17
+export PRI_DNS=8.8.8.8 SEC_DNS=8.8.4.4 COUNTRY_CODE=EU
+export DHCP_RANGE="192.168.254.20,192.168.254.30,255.255.255.240,12h"
+export OUTGOINGS=""
+env_resolve_config_env
+ip() { echo "ip \$*" >> "${events}"; }
+iptables() { echo "iptables \$*" >> "${events}"; }
+$(sed -n '/^DHCP_RANGE_COMPUTED=/,/^export DHCP_PREFIX$/p' "${script}")
+interface_setup
+nat_apply_rules
+echo "prefix=\${DHCP_PREFIX}"
+EOF
+
+    run bash "${scenario}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"prefix=28"* ]]
+    grep -qx -- "ip addr add 192.168.254.17/28 dev wlan0" "${events}"
+    grep -qx -- "iptables -t nat -A POSTROUTING -s 192.168.254.16/28 -j MASQUERADE" "${events}"
+}
+
+@test "dhcp_derive_prefix covers default /24, explicit /24, /16, and /28 masks (#483)" {
+    # shellcheck disable=SC2016
+    run bash -c '
+        . "'"${REPO_ROOT}"'/lib/core/env.sh"
+        . "'"${REPO_ROOT}"'/lib/core/dhcp.sh"
+        COUNTRY_CODE=EU
+        env_resolve_config_env
+        unset DHCP_RANGE
+        printf "default=%s\n" "$(dhcp_derive_prefix)" || exit 1
+        DHCP_RANGE="192.168.254.50,192.168.254.150,255.255.255.0,12h"
+        printf "explicit24=%s\n" "$(dhcp_derive_prefix)" || exit 1
+        DHCP_RANGE="192.168.100.50,192.168.200.150,255.255.0.0,12h"
+        printf "slash16=%s\n" "$(dhcp_derive_prefix)" || exit 1
+        DHCP_RANGE="192.168.254.20,192.168.254.30,255.255.255.240,12h"
+        printf "slash28=%s\n" "$(dhcp_derive_prefix)" || exit 1
+    '
+    [ "$status" -eq 0 ]
+    [ "${lines[0]}" = "default=24" ]
+    [ "${lines[1]}" = "explicit24=24" ]
+    [ "${lines[2]}" = "slash16=16" ]
+    [ "${lines[3]}" = "slash28=28" ]
+}
+
 @test "non-contiguous netmask in DHCP_RANGE fails" {
     DHCP_RANGE="192.168.254.100,192.168.254.200,255.0.255.0,12h"
     run dhcp_compute_range
