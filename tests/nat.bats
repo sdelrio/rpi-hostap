@@ -54,6 +54,7 @@ setup() {
 
 @test "nat_apply_rules fails fast naming nonexistent OUTGOINGS interface" {
     export OUTGOINGS="eth0,doesnotexist0"
+    ip() { [[ "$*" != *"doesnotexist0"* ]]; }
     iptables() { echo "iptables $*"; }
     run nat_apply_rules
     [ "$status" -eq 1 ]

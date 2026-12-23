@@ -46,6 +46,7 @@ setup() {
 @test "ipv6_apply_rules fails fast naming nonexistent OUTGOINGS interface" {
     IPV6=1
     OUTGOINGS="bogus9"
+    ip() { return 1; }
     ip6tables() { echo "ip6tables $*"; }
     run ipv6_apply_rules
     [ "$status" -eq 1 ]
