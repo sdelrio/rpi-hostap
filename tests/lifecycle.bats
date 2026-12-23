@@ -66,6 +66,33 @@ teardown() {
     rm -f "$log"
 }
 
+@test "lifecycle_run_phase_collect runs all hooks and counts failures" {
+    local log
+    log=$(mktemp)
+    yes_hook() { echo "yes" >> "${log}"; }
+    bad_hook() { echo "bad1" >> "${log}"; return 1; }
+    bad_hook2() { echo "bad2" >> "${log}"; return 1; }
+    lifecycle_register validate yes_hook
+    lifecycle_register validate bad_hook
+    lifecycle_register validate bad_hook2
+    lifecycle_register validate yes_hook
+    local rc=0
+    lifecycle_run_phase_collect validate > /dev/null 2>&1 || rc=$?
+    [ "${rc}" -ne 0 ]
+    [ "${_LIFECYCLE_PHASE_FAILURES}" -eq 2 ]
+    [ "$(cat "${log}")" = $'yes\nbad1\nbad2\nyes' ]
+    rm -f "${log}"
+}
+
+@test "lifecycle_run_phase_collect returns 0 and zero failures when all hooks pass" {
+    yes_hook() { return 0; }
+    lifecycle_register validate yes_hook
+    local rc=0
+    lifecycle_run_phase_collect validate > /dev/null 2>&1 || rc=$?
+    [ "${rc}" -eq 0 ]
+    [ "${_LIFECYCLE_PHASE_FAILURES}" -eq 0 ]
+}
+
 @test "run_phase is a no-op for an unregistered phase" {
     run lifecycle_run_phase post_setup
     [ "$status" -eq 0 ]

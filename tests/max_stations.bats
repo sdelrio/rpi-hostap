@@ -70,8 +70,22 @@ setup() {
     [[ "$output" != *"Invalid"* ]]
 }
 
-@test "invalid MAX_STATIONS aborts --validate" {
+@test "invalid MAX_STATIONS aborts --validate with a specific error (#485)" {
     run env -i PATH="${PATH}" HOME="${HOME}" INTERFACE=wlan0 SSID=x WPA_PASSPHRASE=supersecret MAX_STATIONS=abc "${BATS_TEST_DIRNAME}/../wlanstart.sh" --validate
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid MAX_STATIONS"* ]]
+    [[ "$output" == *"Invalid MAX_STATIONS 'abc'"* ]]
+    [[ "$output" != *"Invalid WPA configuration."* ]]
+}
+
+@test "invalid MAX_STATIONS aborts normal startup with a specific error (#485)" {
+    local stubdir="${BATS_TEST_TMPDIR}/max-station-stubs"
+    mkdir -p "${stubdir}"
+    printf '#!/bin/bash\nexit 0\n' > "${stubdir}/iptables"
+    chmod +x "${stubdir}/iptables"
+    run env -i PATH="${PATH}" HOME="${HOME}" IPTABLES_BASE="${stubdir}/iptables" \
+        INTERFACE=wlan0 SSID=x WPA_PASSPHRASE=supersecret MAX_STATIONS=abc \
+        "${BATS_TEST_DIRNAME}/../wlanstart.sh"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Invalid MAX_STATIONS 'abc'"* ]]
+    [[ "$output" != *"Invalid WPA configuration."* ]]
 }

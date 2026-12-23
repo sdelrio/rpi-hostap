@@ -120,3 +120,31 @@ validation_check_ipv4_param() {
         return 1
     fi
 }
+
+# Validators called from the shared lifecycle validate phase (#485).
+validation_validate_interface() {
+    if [ -z "${INTERFACE:-}" ] ; then
+        echo "[Error] An interface must be specified." >&2
+        return 1
+    fi
+}
+
+validation_validate_subnet() {
+    validation_check_ipv4_param SUBNET "${SUBNET}"
+}
+
+validation_validate_ap_addr() {
+    validation_check_ipv4_param AP_ADDR "${AP_ADDR}"
+}
+
+validation_validate_pri_dns() {
+    validation_check_ipv4_param PRI_DNS "${PRI_DNS}"
+}
+
+validation_validate_sec_dns() {
+    validation_check_ipv4_param SEC_DNS "${SEC_DNS}"
+}
+
+validation_validate_ssid() {
+    validation_check_ssid "${SSID}"
+}
